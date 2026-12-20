@@ -1,8 +1,10 @@
 package com.example.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.CloudLeaderboardRepository
 import com.example.data.GameRepository
 import com.example.engine.AdventureLevels
 import com.example.engine.BoardLogic
@@ -10,12 +12,20 @@ import com.example.engine.ShapeDefinitions
 import com.example.model.*
 import com.example.ui.theme.*
 import com.example.util.SoundEffects
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 data class GameUiState(
@@ -38,42 +48,241 @@ data class GameUiState(
     val previewRow: Int? = null,
     val previewCol: Int? = null,
     val isClearingAnimation: Boolean = false,
-    val soundEnabled: Boolean = true,
-    val hapticEnabled: Boolean = true,
+    val particles: List<Particle> = emptyList(),
+    // Progress & lifetime stats
+    val playerAlias: String = "",
+    val classicHighScore: Int = 0,
     val unlockedLevel: Int = 1,
     val totalStars: Int = 0,
-    val particles: List<Particle> = emptyList()
-)
+    val levelStarsMap: Map<Int, Int> = emptyMap(),
+    val levelScoresMap: Map<Int, Int> = emptyMap(),
+    val totalLinesCleared: Int = 0,
+    val maxComboStreak: Int = 0,
+    val gamesPlayed: Int = 0,
+    // Settings
+    val soundEnabled: Boolean = true,
+    val hapticEnabled: Boolean = true,
+    val difficultyMode: DifficultyMode = DifficultyMode.NORMAL,
+    val boardTheme: BoardTheme = BoardTheme.CLASSIC_OAK,
+    val showGhostPreview: Boolean = true,
+    val showGridCoords: Boolean = false,
+    val particlesEnabled: Boolean = true,
+    val animationLevel: AnimationLevel = AnimationLevel.FULL,
+    val cloudLeaderboardPublic: Boolean = true,
+    val autoCloudSync: Boolean = true,
+    val lastCloudSyncEpochMs: Long = 0L,
+    // Cloud state
+    val isSignedIn: Boolean = false,
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.SignedOut,
+    val recordsState: RecordsUiState = RecordsUiState.Loading
+) {
+    val totalAdventureScore: Int get() = levelScoresMap.values.sum()
+    val bestLevelScore: Int get() = levelScoresMap.values.maxOrNull() ?: 0
+    val completedLevelsCount: Int get() = levelStarsMap.count { it.value > 0 }
+}
 
-class BlockBlastViewModel(application: Application) : AndroidViewModel(application) {
+class BlockBlastViewModel @JvmOverloads constructor(
+    application: Application
+) : AndroidViewModel(application) {
 
     private val repository = GameRepository(application)
     private val soundEffects = SoundEffects(application)
     val lineClearViewModel = LineClearViewModel()
 
-    private val _uiState = MutableStateFlow(
-        GameUiState(
-            highScore = repository.getClassicHighScore(),
-            soundEnabled = repository.isSoundEnabled(),
-            hapticEnabled = repository.isHapticEnabled(),
-            unlockedLevel = repository.getUnlockedLevel(),
-            totalStars = repository.getTotalStarsEarned()
-        )
-    )
+    private val cloudRepository: CloudLeaderboardRepository? = try {
+        CloudLeaderboardRepository(application)
+    } catch (e: Exception) {
+        Log.w("BlockBlastVM", "Cloud repository unavailable: ${e.message}")
+        null
+    }
+
+    private var leaderboardJob: Job? = null
+    private var activeCloudUid: String? = null
+
+    private val _uiState = MutableStateFlow(buildInitialState())
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
-    init {
-        // Start in home screen
+    private fun buildInitialState(): GameUiState {
+        val snap = repository.getSnapshot()
+        val signedIn = try {
+            Firebase.auth.currentUser != null
+        } catch (_: Exception) {
+            false
+        }
+        return GameUiState(
+            playerAlias = snap.playerAlias,
+            classicHighScore = snap.classicHighScore,
+            highScore = snap.classicHighScore,
+            unlockedLevel = snap.unlockedLevel,
+            totalStars = snap.totalStarsEarned,
+            levelStarsMap = snap.levelStars,
+            levelScoresMap = snap.levelScores,
+            totalLinesCleared = snap.totalLinesCleared,
+            maxComboStreak = snap.maxComboStreak,
+            gamesPlayed = snap.gamesPlayed,
+            soundEnabled = snap.soundEnabled,
+            hapticEnabled = snap.hapticEnabled,
+            difficultyMode = DifficultyMode.fromNameSafe(snap.difficultyMode),
+            boardTheme = BoardTheme.fromNameSafe(snap.boardTheme),
+            showGhostPreview = snap.showGhostPreview,
+            showGridCoords = snap.showGridCoords,
+            particlesEnabled = snap.particlesEnabled,
+            animationLevel = AnimationLevel.fromNameSafe(snap.animationLevel),
+            cloudLeaderboardPublic = snap.cloudLeaderboardPublic,
+            autoCloudSync = snap.autoCloudSync,
+            lastCloudSyncEpochMs = snap.lastCloudSyncEpochMs,
+            isSignedIn = signedIn,
+            cloudSyncStatus = if (signedIn && snap.lastCloudSyncEpochMs > 0L) {
+                CloudSyncStatus.Synced(snap.lastCloudSyncEpochMs)
+            } else if (signedIn) {
+                CloudSyncStatus.Syncing
+            } else {
+                CloudSyncStatus.SignedOut
+            }
+        )
+    }
+
+    private fun refreshLocalSnapshot() {
+        val snap = repository.getSnapshot()
+        _uiState.update {
+            it.copy(
+                playerAlias = snap.playerAlias,
+                classicHighScore = snap.classicHighScore,
+                unlockedLevel = snap.unlockedLevel,
+                totalStars = snap.totalStarsEarned,
+                levelStarsMap = snap.levelStars,
+                levelScoresMap = snap.levelScores,
+                totalLinesCleared = snap.totalLinesCleared,
+                maxComboStreak = snap.maxComboStreak,
+                gamesPlayed = snap.gamesPlayed,
+                lastCloudSyncEpochMs = snap.lastCloudSyncEpochMs
+            )
+        }
+    }
+
+    fun onAuthStateChanged(uid: String?) {
+        if (uid.isNullOrBlank()) {
+            leaderboardJob?.cancel()
+            leaderboardJob = null
+            activeCloudUid = null
+            _uiState.update {
+                it.copy(
+                    isSignedIn = false,
+                    cloudSyncStatus = CloudSyncStatus.SignedOut,
+                    recordsState = RecordsUiState.Success(emptyList())
+                )
+            }
+            return
+        }
+
+        if (activeCloudUid == uid) return
+        activeCloudUid = uid
+        _uiState.update { it.copy(isSignedIn = true) }
+        startLeaderboardObservation(uid)
+        if (_uiState.value.autoCloudSync) {
+            syncAndMergeCloudNow()
+        }
+    }
+
+    private fun startLeaderboardObservation(uid: String) {
+        val cloud = cloudRepository ?: run {
+            _uiState.update {
+                it.copy(recordsState = RecordsUiState.Error("Servicio de nube no disponible."))
+            }
+            return
+        }
+        leaderboardJob?.cancel()
+        leaderboardJob = viewModelScope.launch {
+            _uiState.update { it.copy(recordsState = RecordsUiState.Loading) }
+            cloud.observePublicLeaderboard(uid)
+                .map<List<LeaderboardEntryDoc>, RecordsUiState> { RecordsUiState.Success(it) }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    emit(RecordsUiState.Error(rootError.message ?: "Error al cargar el ranking."))
+                }
+                .collect { state ->
+                    _uiState.update { it.copy(recordsState = state) }
+                }
+        }
+    }
+
+    fun detachCloudListenersBeforeSignOut() {
+        leaderboardJob?.cancel()
+        leaderboardJob = null
+        activeCloudUid = null
+    }
+
+    fun syncAndMergeCloudNow() {
+        val cloud = cloudRepository ?: return
+        val uid = activeCloudUid ?: return
+        if (uid.isBlank()) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(cloudSyncStatus = CloudSyncStatus.Syncing) }
+            // 1. Pull higher cloud backup if present so progress never regresses across devices
+            val progressResult = cloud.fetchUserProgress()
+            val levelsResult = cloud.fetchLevelRecords()
+            if (progressResult.isSuccess) {
+                repository.mergeFromCloud(
+                    progress = progressResult.getOrNull(),
+                    levelRecords = levelsResult.getOrNull().orEmpty()
+                )
+                refreshLocalSnapshot()
+            }
+
+            // 2. Push merged local vault summary to Firestore (/users/{uid} & /leaderboard/{uid})
+            val pushResult = cloud.syncProgressAndLeaderboard(repository.getSnapshot())
+            if (pushResult.isSuccess) {
+                val now = System.currentTimeMillis()
+                repository.markCloudSynced(now)
+                refreshLocalSnapshot()
+                _uiState.update { it.copy(cloudSyncStatus = CloudSyncStatus.Synced(now)) }
+            } else {
+                val message = pushResult.exceptionOrNull()?.localizedMessage ?: "No se pudo sincronizar."
+                _uiState.update { it.copy(cloudSyncStatus = CloudSyncStatus.Error(message)) }
+            }
+        }
+    }
+
+    private fun autoSyncIfEnabled(completedLevelId: Int? = null, levelScore: Int = 0, levelStars: Int = 0) {
+        if (!_uiState.value.isSignedIn || !_uiState.value.autoCloudSync) return
+        val cloud = cloudRepository ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(cloudSyncStatus = CloudSyncStatus.Syncing) }
+            if (completedLevelId != null) {
+                cloud.syncLevelRecord(completedLevelId, levelScore, levelStars)
+            }
+            val result = cloud.syncProgressAndLeaderboard(repository.getSnapshot())
+            if (result.isSuccess) {
+                val now = System.currentTimeMillis()
+                repository.markCloudSynced(now)
+                refreshLocalSnapshot()
+                _uiState.update { it.copy(cloudSyncStatus = CloudSyncStatus.Synced(now)) }
+            } else {
+                val message = result.exceptionOrNull()?.localizedMessage ?: "Sincronización pendiente."
+                _uiState.update { it.copy(cloudSyncStatus = CloudSyncStatus.Error(message)) }
+            }
+        }
     }
 
     fun navigateTo(screen: Screen) {
+        if (screen == Screen.RECORDS || screen == Screen.SETTINGS) {
+            refreshLocalSnapshot()
+        }
         _uiState.update { it.copy(currentScreen = screen) }
     }
 
     fun startClassicGame() {
+        val diff = repository.getDifficultyMode()
         val board = BoardLogic.createInitialBoard(rows = 8, cols = 8)
-        val pieces = ShapeDefinitions.generateThreePieces()
+        val pieces = ShapeDefinitions.generateThreePieces(difficulty = diff, levelId = null)
         val highScore = repository.getClassicHighScore()
+        repository.incrementGamesPlayed()
+        refreshLocalSnapshot()
         lineClearViewModel.resetScoreAndStreak()
 
         _uiState.update {
@@ -93,6 +302,7 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
                 starsEarned = 0,
                 isPaused = false,
                 draggedPieceIndex = null,
+                selectedTrayIndex = null,
                 previewRow = null,
                 previewCol = null,
                 particles = emptyList()
@@ -101,6 +311,7 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun startAdventureLevel(levelId: Int) {
+        val diff = repository.getDifficultyMode()
         val level = AdventureLevels.getLevel(levelId)
         val board = BoardLogic.createInitialBoard(
             rows = level.rows,
@@ -108,14 +319,16 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
             obstacles = level.initialObstacles,
             gems = level.initialGems
         )
-        val pieces = ShapeDefinitions.generateThreePieces()
-        val levelHighScore = repository.getLevelHighScore(levelId)
+        val pieces = ShapeDefinitions.generateThreePieces(difficulty = diff, levelId = level.levelId)
+        val levelHighScore = repository.getLevelHighScore(level.levelId)
+        repository.incrementGamesPlayed()
+        refreshLocalSnapshot()
         lineClearViewModel.resetScoreAndStreak()
 
         _uiState.update {
             it.copy(
                 currentScreen = Screen.GAMEPLAY,
-                gameMode = GameMode.Adventure(levelId),
+                gameMode = GameMode.Adventure(level.levelId),
                 board = board,
                 trayPieces = pieces,
                 score = 0,
@@ -129,6 +342,7 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
                 starsEarned = 0,
                 isPaused = false,
                 draggedPieceIndex = null,
+                selectedTrayIndex = null,
                 previewRow = null,
                 previewCol = null,
                 particles = emptyList()
@@ -137,8 +351,7 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun restartCurrentGame() {
-        val state = _uiState.value
-        when (val mode = state.gameMode) {
+        when (val mode = _uiState.value.gameMode) {
             is GameMode.Classic -> startClassicGame()
             is GameMode.Adventure -> startAdventureLevel(mode.levelId)
         }
@@ -188,8 +401,7 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
     fun selectPiece(index: Int?) {
         val state = _uiState.value
         if (state.isClearingAnimation || state.isGameOver || state.isLevelComplete) return
-        val currentSelection = state.selectedTrayIndex
-        val newSelection = if (currentSelection == index) null else index
+        val newSelection = if (state.selectedTrayIndex == index) null else index
         if (newSelection != null) {
             soundEffects.playPickUp(state.soundEnabled)
         }
@@ -203,8 +415,7 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun onBoardCellClick(row: Int, col: Int) {
-        val state = _uiState.value
-        val selectedIdx = state.selectedTrayIndex ?: return
+        val selectedIdx = _uiState.value.selectedTrayIndex ?: return
         attemptPlacePiece(selectedIdx, row, col)
     }
 
@@ -214,7 +425,6 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
 
         val piece = state.trayPieces.getOrNull(index) ?: return
         if (!BoardLogic.canPlace(state.board, piece, targetRow, targetCol)) {
-            // Invalid placement
             _uiState.update {
                 it.copy(
                     draggedPieceIndex = null,
@@ -227,13 +437,10 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
         }
 
         viewModelScope.launch {
-            // 1. Place piece (Points are ONLY awarded when lines are cleared)
             val newBoard = BoardLogic.placePiece(state.board, piece, targetRow, targetCol)
             var currentScore = state.score
-
             val newTray = state.trayPieces.toMutableList()
             newTray[index] = null
-
             val remainingMoves = state.movesLeft?.let { (it - 1).coerceAtLeast(0) }
 
             soundEffects.playPlace(state.soundEnabled, state.hapticEnabled)
@@ -251,41 +458,54 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
 
-            // 2. Check line clears using LineClearViewModel
             val lineResult = lineClearViewModel.processBoardLines(newBoard)
 
             if (lineResult.totalLines > 0) {
-                // Animate line clearing
+                val animDelay = when (state.animationLevel) {
+                    AnimationLevel.FULL -> 280L
+                    AnimationLevel.BALANCED -> 190L
+                    AnimationLevel.REDUCED -> 100L
+                }
                 _uiState.update { it.copy(isClearingAnimation = true) }
                 val markedBoard = BoardLogic.markLinesClearing(newBoard, lineResult.fullRows, lineResult.fullCols)
                 _uiState.update { it.copy(board = markedBoard) }
 
-                currentScore += lineResult.pointsAwarded
+                val multipliedPoints = (lineResult.pointsAwarded * state.difficultyMode.scoreMultiplier).roundToInt()
+                currentScore += multipliedPoints
 
-                // Trigger sounds and haptics
+                repository.addLinesCleared(lineResult.totalLines)
+                repository.recordComboStreak(lineResult.newStreak)
+
                 if (lineResult.multiplier > 1) {
                     soundEffects.playCombo(lineResult.multiplier, state.soundEnabled, state.hapticEnabled)
                 } else {
                     soundEffects.playLineClear(state.soundEnabled, state.hapticEnabled)
                 }
 
-                // Generate burst particles
-                spawnParticles(lineResult.fullRows, lineResult.fullCols, newBoard.size, newBoard.firstOrNull()?.size ?: 8)
+                if (state.particlesEnabled) {
+                    spawnParticles(
+                        lineResult.fullRows,
+                        lineResult.fullCols,
+                        newBoard.size,
+                        newBoard.firstOrNull()?.size ?: 8
+                    )
+                }
 
-                delay(280)
+                delay(animDelay)
 
                 val cleanedBoard = BoardLogic.clearLines(newBoard, lineResult.fullRows, lineResult.fullCols)
+                val boostedFeedback = lineResult.feedback?.copy(bonusPoints = multipliedPoints)
                 _uiState.update {
                     it.copy(
                         board = cleanedBoard,
                         score = currentScore,
                         comboStreak = lineResult.newStreak,
-                        lastComboFeedback = lineResult.feedback,
+                        lastComboFeedback = boostedFeedback,
                         isClearingAnimation = false
                     )
                 }
+                refreshLocalSnapshot()
             } else {
-                // Reset combo streak
                 _uiState.update {
                     it.copy(
                         comboStreak = 0,
@@ -294,30 +514,36 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
 
-            // Update high score in Classic mode
             if (state.gameMode is GameMode.Classic) {
-                if (currentScore > state.highScore) {
-                    repository.saveClassicHighScore(currentScore)
+                if (repository.saveClassicHighScore(currentScore)) {
+                    _uiState.update { it.copy(highScore = currentScore, classicHighScore = currentScore) }
+                    refreshLocalSnapshot()
+                    autoSyncIfEnabled()
+                }
+            } else if (state.gameMode is GameMode.Adventure && currentScore > 0) {
+                val lvlId = state.gameMode.levelId
+                if (currentScore > _uiState.value.highScore) {
+                    repository.saveLevelScore(lvlId, currentScore)
                     _uiState.update { it.copy(highScore = currentScore) }
+                    refreshLocalSnapshot()
                 }
             }
 
-            // Check if tray is empty -> replenish 3 new pieces
             var activeTray = _uiState.value.trayPieces
             if (activeTray.all { it == null }) {
-                activeTray = ShapeDefinitions.generateThreePieces()
+                val activeLevelId = (state.gameMode as? GameMode.Adventure)?.levelId
+                activeTray = ShapeDefinitions.generateThreePieces(
+                    difficulty = _uiState.value.difficultyMode,
+                    levelId = activeLevelId
+                )
                 _uiState.update { it.copy(trayPieces = activeTray) }
             }
 
             val availablePieces = activeTray.filterNotNull()
-
-            // Check Adventure level completion
             val currentLevel = state.levelConfig
             if (currentLevel != null) {
                 if (currentScore >= currentLevel.targetScore) {
-                    // Brief delay so the user clearly sees the progress bar animate and fill to 100%
-                    delay(500)
-
+                    delay(450)
                     val stars = when {
                         currentScore >= currentLevel.star3Score -> 3
                         currentScore >= currentLevel.star2Score -> 2
@@ -326,31 +552,30 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
                     repository.saveLevelScore(currentLevel.levelId, currentScore)
                     repository.saveLevelStars(currentLevel.levelId, stars)
                     repository.unlockNextLevel(currentLevel.levelId)
+                    refreshLocalSnapshot()
+                    autoSyncIfEnabled(currentLevel.levelId, currentScore, stars)
 
                     soundEffects.playLevelWin(state.soundEnabled, state.hapticEnabled)
 
                     _uiState.update {
                         it.copy(
                             isLevelComplete = true,
-                            starsEarned = stars,
-                            unlockedLevel = repository.getUnlockedLevel(),
-                            totalStars = repository.getTotalStarsEarned()
+                            starsEarned = stars
                         )
                     }
                     return@launch
                 } else if (remainingMoves != null && remainingMoves <= 0) {
-                    // Out of moves in adventure
-                    delay(300)
+                    delay(280)
+                    autoSyncIfEnabled()
                     soundEffects.playGameOver(state.soundEnabled, state.hapticEnabled)
                     _uiState.update { it.copy(isGameOver = true) }
                     return@launch
                 }
             }
 
-            // Check Game Over (no valid placement remaining on board)
             val currentBoard = _uiState.value.board
-            val canMove = BoardLogic.canAnyPieceBePlaced(currentBoard, availablePieces)
-            if (!canMove) {
+            if (!BoardLogic.canAnyPieceBePlaced(currentBoard, availablePieces)) {
+                autoSyncIfEnabled()
                 soundEffects.playGameOver(state.soundEnabled, state.hapticEnabled)
                 _uiState.update { it.copy(isGameOver = true) }
             }
@@ -399,7 +624,8 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
             }
         }
 
-        _uiState.update { it.copy(particles = newParticles.take(120)) }
+        val maxParticles = if (_uiState.value.animationLevel == AnimationLevel.FULL) 120 else 64
+        _uiState.update { it.copy(particles = newParticles.take(maxParticles)) }
 
         viewModelScope.launch {
             delay(650)
@@ -407,16 +633,78 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    // Settings actions
     fun toggleSound() {
-        val newSound = !_uiState.value.soundEnabled
-        repository.setSoundEnabled(newSound)
-        _uiState.update { it.copy(soundEnabled = newSound) }
+        val next = !_uiState.value.soundEnabled
+        repository.setSoundEnabled(next)
+        _uiState.update { it.copy(soundEnabled = next) }
     }
 
     fun toggleHaptic() {
-        val newHaptic = !_uiState.value.hapticEnabled
-        repository.setHapticEnabled(newHaptic)
-        _uiState.update { it.copy(hapticEnabled = newHaptic) }
+        val next = !_uiState.value.hapticEnabled
+        repository.setHapticEnabled(next)
+        _uiState.update { it.copy(hapticEnabled = next) }
+    }
+
+    fun setDifficultyMode(mode: DifficultyMode) {
+        repository.setDifficultyMode(mode)
+        _uiState.update { it.copy(difficultyMode = mode) }
+        autoSyncIfEnabled()
+    }
+
+    fun setBoardTheme(theme: BoardTheme) {
+        repository.setBoardTheme(theme)
+        _uiState.update { it.copy(boardTheme = theme) }
+    }
+
+    fun toggleGhostPreview() {
+        val next = !_uiState.value.showGhostPreview
+        repository.setGhostPreviewEnabled(next)
+        _uiState.update { it.copy(showGhostPreview = next) }
+    }
+
+    fun toggleGridCoords() {
+        val next = !_uiState.value.showGridCoords
+        repository.setGridCoordsEnabled(next)
+        _uiState.update { it.copy(showGridCoords = next) }
+    }
+
+    fun toggleParticles() {
+        val next = !_uiState.value.particlesEnabled
+        repository.setParticlesEnabled(next)
+        _uiState.update { it.copy(particlesEnabled = next) }
+    }
+
+    fun setAnimationLevel(level: AnimationLevel) {
+        repository.setAnimationLevel(level)
+        _uiState.update { it.copy(animationLevel = level) }
+    }
+
+    fun toggleCloudLeaderboardPublic() {
+        val next = !_uiState.value.cloudLeaderboardPublic
+        repository.setCloudLeaderboardPublic(next)
+        _uiState.update { it.copy(cloudLeaderboardPublic = next) }
+        autoSyncIfEnabled()
+    }
+
+    fun toggleAutoCloudSync() {
+        val next = !_uiState.value.autoCloudSync
+        repository.setAutoCloudSyncEnabled(next)
+        _uiState.update { it.copy(autoCloudSync = next) }
+    }
+
+    fun rerollPlayerAlias() {
+        val newAlias = repository.rerollPlayerAlias()
+        _uiState.update { it.copy(playerAlias = newAlias) }
+        refreshLocalSnapshot()
+        autoSyncIfEnabled()
+    }
+
+    fun resetProgress() {
+        repository.resetProgressOnly()
+        refreshLocalSnapshot()
+        _uiState.update { it.copy(highScore = 0, classicHighScore = 0) }
+        autoSyncIfEnabled()
     }
 
     fun clearComboBanner() {
@@ -425,6 +713,7 @@ class BlockBlastViewModel(application: Application) : AndroidViewModel(applicati
 
     override fun onCleared() {
         super.onCleared()
+        leaderboardJob?.cancel()
         soundEffects.release()
     }
 }

@@ -1,6 +1,7 @@
 package com.example.engine
 
 import com.example.model.BlockPiece
+import com.example.model.DifficultyMode
 import com.example.model.GemType
 import kotlin.random.Random
 
@@ -112,17 +113,42 @@ object ShapeDefinitions {
         listOf(false, false, true),
         listOf(true, true, true)
     )
+    private val BIG_L_3 = listOf(
+        listOf(true, true, true),
+        listOf(true, false, false),
+        listOf(true, false, false)
+    )
+    private val BIG_L_4 = listOf(
+        listOf(true, true, true),
+        listOf(false, false, true),
+        listOf(false, false, true)
+    )
+    private val U_SHAPE_1 = listOf(
+        listOf(true, false, true),
+        listOf(true, true, true)
+    )
+    private val U_SHAPE_2 = listOf(
+        listOf(true, true, true),
+        listOf(true, false, true)
+    )
+    private val RECT_2X3 = listOf(
+        listOf(true, true, true),
+        listOf(true, true, true)
+    )
+    private val RECT_3X2 = listOf(
+        listOf(true, true),
+        listOf(true, true),
+        listOf(true, true)
+    )
 
-    // Common easy pool (used often so player has high placement flexibility)
     private val EASY_SHAPES = listOf(
-        DOT, DOT,
+        DOT,
         HORIZONTAL_2, VERTICAL_2,
         HORIZONTAL_3, VERTICAL_3,
         L_SMALL_1, L_SMALL_2, L_SMALL_3, L_SMALL_4,
         SQUARE_2X2
     )
 
-    // Medium pool
     private val MEDIUM_SHAPES = listOf(
         HORIZONTAL_4, VERTICAL_4,
         L_SHAPE_1, L_SHAPE_2, L_SHAPE_3, L_SHAPE_4,
@@ -130,31 +156,61 @@ object ShapeDefinitions {
         Z_SHAPE_H, S_SHAPE_H, Z_SHAPE_V, S_SHAPE_V
     )
 
-    // Hard/rare pool (occasional challenge)
     private val CHALLENGE_SHAPES = listOf(
         HORIZONTAL_5, VERTICAL_5,
         SQUARE_3X3,
         PLUS_3X3,
-        BIG_L_1, BIG_L_2
+        BIG_L_1, BIG_L_2, BIG_L_3, BIG_L_4,
+        U_SHAPE_1, U_SHAPE_2,
+        RECT_2X3, RECT_3X2
     )
 
-    fun createRandomPiece(random: Random = Random): BlockPiece {
+    fun createRandomPiece(
+        difficulty: DifficultyMode = DifficultyMode.NORMAL,
+        levelId: Int? = null,
+        random: Random = Random
+    ): BlockPiece {
+        // Gradually increase challenge weight as player advances through the 315 levels
+        val levelPressure = if (levelId != null) {
+            ((levelId - 1).coerceIn(0, 314) / 314f) * 0.20f
+        } else 0f
+
+        val effectiveEasy = (difficulty.easyWeight - levelPressure).coerceAtLeast(0.10f)
+        val effectiveMedium = (difficulty.mediumWeight + levelPressure * 0.35f).coerceAtMost(0.55f)
+
         val roll = random.nextFloat()
         val matrix = when {
-            roll < 0.45f -> EASY_SHAPES.random(random)
-            roll < 0.85f -> MEDIUM_SHAPES.random(random)
+            roll < effectiveEasy -> EASY_SHAPES.random(random)
+            roll < effectiveEasy + effectiveMedium -> MEDIUM_SHAPES.random(random)
             else -> CHALLENGE_SHAPES.random(random)
         }
         val gem = GemType.playableGems.random(random)
         return BlockPiece(matrix = matrix, gemType = gem)
     }
 
-    fun generateThreePieces(random: Random = Random): List<BlockPiece> {
-        // Guarantee at least one smaller/flexible shape in each tray to keep the flow rewarding
+    fun generateThreePieces(
+        difficulty: DifficultyMode = DifficultyMode.NORMAL,
+        levelId: Int? = null,
+        random: Random = Random
+    ): List<BlockPiece> {
         val pieces = mutableListOf<BlockPiece>()
-        pieces.add(BlockPiece(matrix = EASY_SHAPES.random(random), gemType = GemType.playableGems.random(random)))
-        pieces.add(createRandomPiece(random))
-        pieces.add(createRandomPiece(random))
+        // In Easy/Normal always guarantee at least one smaller flexible piece; Expert/Master can be tougher
+        val guaranteeEasy = difficulty == DifficultyMode.EASY ||
+            difficulty == DifficultyMode.NORMAL ||
+            (levelId != null && levelId <= 25)
+
+        if (guaranteeEasy) {
+            pieces.add(
+                BlockPiece(
+                    matrix = EASY_SHAPES.random(random),
+                    gemType = GemType.playableGems.random(random)
+                )
+            )
+        } else {
+            pieces.add(createRandomPiece(difficulty, levelId, random))
+        }
+        pieces.add(createRandomPiece(difficulty, levelId, random))
+        pieces.add(createRandomPiece(difficulty, levelId, random))
         return pieces.shuffled(random)
     }
 }

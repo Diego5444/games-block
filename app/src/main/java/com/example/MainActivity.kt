@@ -7,17 +7,28 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.attemptAutoSignIn
 import com.example.model.Screen
 import com.example.ui.BlockBlastViewModel
 import com.example.ui.screens.GamePlayScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LevelSelectScreen
+import com.example.ui.screens.RecordsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.BlockBlastTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,37 +49,103 @@ fun BlockBlastApp(
     viewModel: BlockBlastViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember { CredentialManager.create(context) }
+
+    // Keep ViewModel synced with Firebase Auth state (no anonymous auth; Google Sign-In only)
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            viewModel.onAuthStateChanged(auth.currentUser?.uid)
+        }
+        try {
+            Firebase.auth.addAuthStateListener(listener)
+        } catch (_: Exception) {
+        }
+        onDispose {
+            try {
+                Firebase.auth.removeAuthStateListener(listener)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // Attempt silent Google auto sign-in for previously authorized accounts
+    LaunchedEffect(Unit) {
+        try {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                scope = scope,
+                onAuthSuccess = { viewModel.onAuthStateChanged(Firebase.auth.currentUser?.uid) },
+                onUnauthenticated = { viewModel.onAuthStateChanged(null) }
+            )
+        } catch (_: Exception) {
+        }
+    }
 
     when (state.currentScreen) {
         Screen.HOME -> {
             HomeScreen(
-                highScore = state.highScore,
+                classicHighScore = state.classicHighScore,
+                totalAdventureScore = state.totalAdventureScore,
                 totalStars = state.totalStars,
                 unlockedLevel = state.unlockedLevel,
+                playerAlias = state.playerAlias,
+                difficultyMode = state.difficultyMode,
+                animationLevel = state.animationLevel,
+                isCloudSignedIn = state.isSignedIn,
                 onStartClassic = { viewModel.startClassicGame() },
                 onGoToAdventure = { viewModel.navigateTo(Screen.LEVEL_SELECT) },
+                onGoToRecords = { viewModel.navigateTo(Screen.RECORDS) },
                 onGoToSettings = { viewModel.navigateTo(Screen.SETTINGS) }
             )
         }
+
         Screen.LEVEL_SELECT -> {
             LevelSelectScreen(
                 unlockedLevel = state.unlockedLevel,
                 totalStars = state.totalStars,
+                levelStarsMap = state.levelStarsMap,
+                animationLevel = state.animationLevel,
                 onLevelSelected = { levelId ->
                     viewModel.startAdventureLevel(levelId)
                 },
                 onBack = { viewModel.navigateTo(Screen.HOME) }
             )
         }
+
         Screen.GAMEPLAY -> {
             GamePlayScreen(viewModel = viewModel)
         }
+
+        Screen.RECORDS -> {
+            RecordsScreen(
+                state = state,
+                onSyncNow = { viewModel.syncAndMergeCloudNow() },
+                onRerollAlias = { viewModel.rerollPlayerAlias() },
+                onAuthChanged = { uid -> viewModel.onAuthStateChanged(uid) },
+                onDetachListenersBeforeSignOut = { viewModel.detachCloudListenersBeforeSignOut() },
+                onBack = { viewModel.navigateTo(Screen.HOME) }
+            )
+        }
+
         Screen.SETTINGS -> {
             SettingsScreen(
-                soundEnabled = state.soundEnabled,
-                hapticEnabled = state.hapticEnabled,
+                state = state,
                 onToggleSound = { viewModel.toggleSound() },
                 onToggleHaptic = { viewModel.toggleHaptic() },
+                onSetDifficulty = { viewModel.setDifficultyMode(it) },
+                onSetBoardTheme = { viewModel.setBoardTheme(it) },
+                onToggleGhostPreview = { viewModel.toggleGhostPreview() },
+                onToggleGridCoords = { viewModel.toggleGridCoords() },
+                onToggleParticles = { viewModel.toggleParticles() },
+                onSetAnimationLevel = { viewModel.setAnimationLevel(it) },
+                onToggleCloudPublic = { viewModel.toggleCloudLeaderboardPublic() },
+                onToggleAutoSync = { viewModel.toggleAutoCloudSync() },
+                onRerollAlias = { viewModel.rerollPlayerAlias() },
+                onOpenRecords = { viewModel.navigateTo(Screen.RECORDS) },
+                onResetProgress = { viewModel.resetProgress() },
                 onBack = { viewModel.navigateTo(Screen.HOME) }
             )
         }

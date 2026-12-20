@@ -3,8 +3,8 @@ package com.example.ui.components
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -16,12 +16,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -32,8 +33,9 @@ import com.example.ui.theme.*
 
 /**
  * PieceTrayView renders the 3 available polyomino pieces in the waiting area.
- * Measures the exact offset between the touch point and the block's center to ensure
- * smooth, jump-free dragging and snapping.
+ * Uses an ultra-responsive custom pointer gesture loop with exact root coordinates
+ * and rememberUpdatedState callbacks so pickup is instantaneous and release always
+ * drops at the exact final finger position.
  */
 @Composable
 fun PieceTrayView(
@@ -41,9 +43,9 @@ fun PieceTrayView(
     selectedTrayIndex: Int?,
     activeDragIndex: Int?,
     onPieceSelect: (index: Int) -> Unit,
-    onDragStart: (index: Int, startPositionInRoot: Offset, touchToCenterOffset: Offset) -> Unit,
+    onDragStart: (index: Int, startPositionInRoot: Offset) -> Unit,
     onDragMove: (index: Int, dragPositionInRoot: Offset) -> Unit,
-    onDragRelease: (index: Int) -> Unit,
+    onDragRelease: (index: Int, finalPositionInRoot: Offset?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -51,14 +53,20 @@ fun PieceTrayView(
             .testTag("piece_tray_view")
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .shadow(10.dp, RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
+            .shadow(12.dp, RoundedCornerShape(20.dp), spotColor = Color.Black)
+            .clip(RoundedCornerShape(20.dp))
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(WoodDarkSurface, WoodDarkBackground)
+                    colors = listOf(WoodDarkSurface.copy(alpha = 0.96f), WoodDarkBackground.copy(alpha = 0.98f))
                 )
             )
-            .border(2.dp, WoodBoardBorder, RoundedCornerShape(18.dp))
+            .border(
+                width = 2.dp,
+                brush = Brush.horizontalGradient(
+                    colors = listOf(WoodBoardBorder, WoodGoldBorder.copy(alpha = 0.7f), WoodBoardBorder)
+                ),
+                shape = RoundedCornerShape(20.dp)
+            )
             .padding(vertical = 10.dp, horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -66,9 +74,12 @@ fun PieceTrayView(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Hint text
             Text(
-                text = if (selectedTrayIndex != null) "Toca una celda en el tablero para colocar" else "Arrastra o toca una pieza para jugar",
+                text = if (selectedTrayIndex != null) {
+                    "Toca una casilla vacía en el tablero para colocar"
+                } else {
+                    "Arrastra o toca una pieza para colocarla"
+                },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (selectedTrayIndex != null) WoodGoldAccent else WoodTextSecondary,
@@ -84,7 +95,7 @@ fun PieceTrayView(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(96.dp)
+                            .height(98.dp)
                             .padding(4.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -95,18 +106,17 @@ fun PieceTrayView(
                                 isSelected = selectedTrayIndex == index,
                                 isDragging = activeDragIndex == index,
                                 onSelect = { onPieceSelect(index) },
-                                onDragStart = { pos, offsetToCenter -> onDragStart(index, pos, offsetToCenter) },
+                                onDragStart = { pos -> onDragStart(index, pos) },
                                 onDragMove = { pos -> onDragMove(index, pos) },
-                                onDragRelease = { onDragRelease(index) }
+                                onDragRelease = { finalPos -> onDragRelease(index, finalPos) }
                             )
                         } else {
-                            // Empty slot placeholder
                             Box(
                                 modifier = Modifier
                                     .size(72.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(WoodCellEmpty.copy(alpha = 0.5f))
-                                    .border(1.dp, WoodCellEmptyBorder.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                    .background(WoodCellEmpty.copy(alpha = 0.45f))
+                                    .border(1.dp, WoodCellEmptyBorder.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                             )
                         }
                     }
@@ -123,20 +133,26 @@ private fun TraySlotItem(
     isSelected: Boolean,
     isDragging: Boolean,
     onSelect: () -> Unit,
-    onDragStart: (touchInRoot: Offset, touchToCenterOffset: Offset) -> Unit,
-    onDragMove: (Offset) -> Unit,
-    onDragRelease: () -> Unit
+    onDragStart: (touchInRoot: Offset) -> Unit,
+    onDragMove: (touchInRoot: Offset) -> Unit,
+    onDragRelease: (finalTouchInRoot: Offset?) -> Unit
 ) {
+    val density = LocalDensity.current
+    val dragThresholdPx = remember(density) { with(density) { 4.dp.toPx() } }
+
     var itemOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-    var itemSize by remember { mutableStateOf(Size.Zero) }
-    var currentTouchInRoot by remember { mutableStateOf(Offset.Zero) }
+    val currentOrigin by rememberUpdatedState(itemOriginInRoot)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDragMove by rememberUpdatedState(onDragMove)
+    val currentOnDragRelease by rememberUpdatedState(onDragRelease)
 
     val pulseTransition = rememberInfiniteTransition(label = "pulse_selected")
     val pulseScale by pulseTransition.animateFloat(
         initialValue = 1f,
-        targetValue = if (isSelected) 1.08f else 1f,
+        targetValue = if (isSelected) 1.09f else 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(500, easing = FastOutSlowInEasing),
+            animation = tween(480, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse_scale"
@@ -147,9 +163,7 @@ private fun TraySlotItem(
             .fillMaxSize()
             .scale(if (isSelected) pulseScale else 1f)
             .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (isSelected) WoodPlaque else Color.Transparent
-            )
+            .background(if (isSelected) WoodPlaque else Color.Transparent)
             .border(
                 width = if (isSelected) 2.dp else 0.dp,
                 color = if (isSelected) WoodGoldAccent else Color.Transparent,
@@ -157,32 +171,48 @@ private fun TraySlotItem(
             )
             .onGloballyPositioned { coordinates ->
                 itemOriginInRoot = coordinates.positionInRoot()
-                itemSize = Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat())
             }
-            .clickable { onSelect() }
             .pointerInput(piece.id) {
-                detectDragGestures(
-                    onDragStart = { localOffset ->
-                        currentTouchInRoot = itemOriginInRoot + localOffset
-                        // Measure exact center of the block slot
-                        val blockCenterInRoot = itemOriginInRoot + Offset(itemSize.width / 2f, itemSize.height / 2f)
-                        val touchToCenterOffset = currentTouchInRoot - blockCenterInRoot
-                        onDragStart(currentTouchInRoot, touchToCenterOffset)
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        currentTouchInRoot += dragAmount
-                        onDragMove(currentTouchInRoot)
-                    },
-                    onDragEnd = {
-                        onDragRelease()
-                    },
-                    onDragCancel = {
-                        onDragRelease()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val pointerId = down.id
+                    val startLocal = down.position
+                    var lastRootPos = currentOrigin + startLocal
+                    var totalDistance = 0f
+                    var dragging = false
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+
+                        if (!change.pressed) {
+                            // Pointer lifted: drop synchronously at exact last finger coordinate
+                            lastRootPos = currentOrigin + change.position
+                            if (dragging) {
+                                change.consume()
+                                currentOnDragRelease(lastRootPos)
+                            } else {
+                                currentOnSelect()
+                            }
+                            break
+                        }
+
+                        val delta = change.positionChange()
+                        totalDistance += delta.getDistance()
+                        lastRootPos = currentOrigin + change.position
+
+                        if (!dragging && totalDistance >= dragThresholdPx) {
+                            dragging = true
+                            change.consume()
+                            currentOnDragStart(lastRootPos)
+                        } else if (dragging) {
+                            change.consume()
+                            currentOnDragMove(lastRootPos)
+                        }
                     }
-                )
+                }
             }
-            .alpha(if (isDragging) 0.35f else 1f),
+            .alpha(if (isDragging) 0.25f else 1f),
         contentAlignment = Alignment.Center
     ) {
         PieceGrid(

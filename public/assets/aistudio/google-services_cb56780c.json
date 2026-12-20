@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "779790107343",
+    "project_id": "studio-9717276890-cd4c9",
+    "storage_bucket": "studio-9717276890-cd4c9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:779790107343:android:c5f6b5c18e4c6c2b24edba",
+        "android_client_info": {
+          "package_name": "com.aistudio.blockblast.gempzl"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCwgPGoXgo9q7BnAbVDPJszSxZoK_FQ0UE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

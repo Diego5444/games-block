@@ -60,12 +60,11 @@ fun TopGameHud(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Pause button
+            // Pause button (keeps M3 48dp minimum touch target)
             IconButton(
                 onClick = onPauseClick,
                 modifier = Modifier
                     .testTag("pause_button")
-                    .size(44.dp)
                     .clip(CircleShape)
                     .background(WoodDarkSurface)
                     .border(1.5.dp, WoodGoldBorder, CircleShape)
@@ -83,12 +82,11 @@ fun TopGameHud(
                 StreakFlameBadge(comboStreak = comboStreak)
             }
 
-            // Sound toggle
+            // Sound toggle (keeps M3 48dp minimum touch target)
             IconButton(
                 onClick = onSoundToggle,
                 modifier = Modifier
                     .testTag("sound_toggle_button")
-                    .size(44.dp)
                     .clip(CircleShape)
                     .background(WoodDarkSurface)
                     .border(1.5.dp, WoodBoardBorder, CircleShape)
@@ -114,6 +112,7 @@ fun TopGameHud(
                     AdventureScoreHeader(
                         levelConfig = levelConfig,
                         currentScore = score,
+                        levelHighScore = highScore,
                         movesLeft = movesLeft
                     )
                 }
@@ -198,8 +197,12 @@ private fun ClassicScoreHeader(score: Int, highScore: Int) {
 private fun AdventureScoreHeader(
     levelConfig: LevelConfig,
     currentScore: Int,
+    levelHighScore: Int,
     movesLeft: Int?
 ) {
+    val displayBest = maxOf(levelHighScore, currentScore)
+    val isBeatingBest = currentScore > 0 && currentScore >= levelHighScore && levelHighScore > 0
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -221,16 +224,19 @@ private fun AdventureScoreHeader(
             ) {
                 Text(
                     text = levelConfig.title,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = WoodGoldAccent
+                    color = WoodGoldAccent,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
 
                 if (movesLeft != null) {
                     Text(
-                        text = "Movimientos: $movesLeft",
+                        text = "Mov: $movesLeft",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = if (movesLeft <= 5) RubyHighlight else WoodTextPrimary
                     )
                 }
@@ -281,12 +287,20 @@ private fun AdventureScoreHeader(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val percent = (rawProgress * 100).toInt()
-                Text(
-                    text = "$currentScore / ${levelConfig.targetScore} PTS ($percent%)",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (rawProgress >= 1f) WoodGoldAccent else Color.White
-                )
+                Column {
+                    Text(
+                        text = "$currentScore / ${levelConfig.targetScore} PTS ($percent%)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (rawProgress >= 1f) WoodGoldAccent else Color.White
+                    )
+                    Text(
+                        text = if (isBeatingBest) "★ ¡Nuevo récord de nivel: $displayBest!" else "Récord del nivel: $displayBest pts",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isBeatingBest) TopazHighlight else WoodTextSecondary
+                    )
+                }
 
                 // 3 stars indicator
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {

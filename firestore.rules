@@ -1,0 +1,164 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDifficulty(diff) {
+      return diff is string && diff in ['EASY', 'NORMAL', 'EXPERT', 'MASTER'];
+    }
+
+    function isValidUserProgress(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.playerAlias is string && data.playerAlias.size() >= 3 && data.playerAlias.size() <= 32 &&
+             data.classicHighScore is int && data.classicHighScore >= 0 && data.classicHighScore <= 100000000 &&
+             data.unlockedLevel is int && data.unlockedLevel >= 1 && data.unlockedLevel <= 315 &&
+             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 945 &&
+             data.totalLinesCleared is int && data.totalLinesCleared >= 0 && data.totalLinesCleared <= 10000000 &&
+             data.maxComboStreak is int && data.maxComboStreak >= 0 && data.maxComboStreak <= 10000 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 10000000 &&
+             isValidDifficulty(data.difficulty) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLevelRecord(data) {
+      return data.levelId is int && data.levelId >= 1 && data.levelId <= 315 &&
+             data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100000000 &&
+             data.stars is int && data.stars >= 0 && data.stars <= 3 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.playerAlias is string && data.playerAlias.size() >= 3 && data.playerAlias.size() <= 32 &&
+             data.classicHighScore is int && data.classicHighScore >= 0 && data.classicHighScore <= 100000000 &&
+             data.unlockedLevel is int && data.unlockedLevel >= 1 && data.unlockedLevel <= 315 &&
+             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 945 &&
+             data.maxComboStreak is int && data.maxComboStreak >= 0 && data.maxComboStreak <= 10000 &&
+             data.totalLinesCleared is int && data.totalLinesCleared >= 0 && data.totalLinesCleared <= 10000000 &&
+             isValidDifficulty(data.difficulty) &&
+             data.visibility is string && data.visibility in ['PUBLIC', 'PRIVATE'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Private player progress document (strictly owner-only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'playerAlias', 'classicHighScore', 'unlockedLevel',
+                         'totalStars', 'totalLinesCleared', 'maxComboStreak',
+                         'gamesPlayed', 'difficulty', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'playerAlias', 'classicHighScore', 'unlockedLevel',
+                         'totalStars', 'totalLinesCleared', 'maxComboStreak',
+                         'gamesPlayed', 'difficulty', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProgress(incoming());
+
+      allow update: if isValidUserProgress(incoming()) &&
+                       isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'playerAlias', 'classicHighScore', 'unlockedLevel',
+                         'totalStars', 'totalLinesCleared', 'maxComboStreak',
+                         'gamesPlayed', 'difficulty', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // Per-level records subcollection (wildcard scope inheritance)
+      match /levelRecords/{levelId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(levelId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(levelId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['levelId', 'bestScore', 'stars', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['levelId', 'bestScore', 'stars', 'updatedAt']) &&
+                         isValidLevelRecord(incoming());
+
+        allow update: if isValidLevelRecord(incoming()) &&
+                         isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(levelId) &&
+                         request.auth.uid == userId &&
+                         incoming().levelId == existing().levelId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['bestScore', 'stars', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(levelId) && request.auth.uid == userId;
+      }
+    }
+
+    // Anonymized global leaderboard (no PII, no IP; owner writes only their own entry keyed by UID)
+    match /leaderboard/{entryId} {
+      allow get: if isSignedIn() &&
+                    isValidId(entryId) &&
+                    (request.auth.uid == entryId || resource.data.visibility == 'PUBLIC');
+
+      allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+
+      allow create: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       request.auth.uid == entryId &&
+                       incoming().keys().hasAll([
+                         'userId', 'playerAlias', 'classicHighScore', 'unlockedLevel',
+                         'totalStars', 'maxComboStreak', 'totalLinesCleared',
+                         'difficulty', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'playerAlias', 'classicHighScore', 'unlockedLevel',
+                         'totalStars', 'maxComboStreak', 'totalLinesCleared',
+                         'difficulty', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isValidLeaderboardEntry(incoming()) &&
+                       isSignedIn() &&
+                       isValidId(entryId) &&
+                       request.auth.uid == entryId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'playerAlias', 'classicHighScore', 'unlockedLevel',
+                         'totalStars', 'maxComboStreak', 'totalLinesCleared',
+                         'difficulty', 'visibility', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(entryId) && request.auth.uid == entryId;
+    }
+  }
+}

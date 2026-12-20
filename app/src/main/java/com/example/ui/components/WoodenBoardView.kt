@@ -22,21 +22,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.model.BlockPiece
 import com.example.model.BoardCell
+import com.example.model.BoardTheme
 import com.example.ui.theme.*
 
-/**
- * WoodenBoardView renders an interactive game board with:
- * - Dynamic dimension support (e.g. 7x7, 8x8, or custom NxM grids)
- * - Rich procedural wood grain textures on the outer carved frame and individual cells
- * - Real-time ghost placement preview for polyomino pieces
- * - Precise touch coordinate reporting for drag-and-drop gameplay
- */
 @Composable
 fun WoodenBoardView(
     board: List<List<BoardCell>>,
     draggedPiece: BlockPiece?,
     previewRow: Int?,
     previewCol: Int?,
+    boardTheme: BoardTheme = BoardTheme.CLASSIC_OAK,
+    showGhostPreview: Boolean = true,
+    showGridCoords: Boolean = false,
     modifier: Modifier = Modifier,
     onCellClick: (row: Int, col: Int) -> Unit = { _, _ -> },
     onBoardBoundsChanged: (boardOffset: Offset, boardSize: Size, rows: Int, cols: Int) -> Unit = { _, _, _, _ -> }
@@ -54,9 +51,9 @@ fun WoodenBoardView(
             .background(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        WoodBoardBorder,
-                        WoodBoardInner,
-                        WoodBoardBorder
+                        boardTheme.boardBorder,
+                        boardTheme.boardInner,
+                        boardTheme.boardBorder
                     )
                 )
             )
@@ -64,50 +61,46 @@ fun WoodenBoardView(
                 width = 3.5.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        WoodGoldBorder,
-                        WoodBoardBorder,
-                        WoodGoldAccent.copy(alpha = 0.7f),
-                        WoodBoardBorder
+                        boardTheme.accent.copy(alpha = 0.9f),
+                        boardTheme.boardBorder,
+                        boardTheme.accent.copy(alpha = 0.65f),
+                        boardTheme.boardBorder
                     )
                 ),
                 shape = RoundedCornerShape(20.dp)
             )
             .padding(8.dp)
     ) {
-        // Outer wooden frame grain canvas
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            // Decorative wood border grooves
             drawLine(
-                color = WoodGoldAccent.copy(alpha = 0.35f),
+                color = boardTheme.accent.copy(alpha = 0.35f),
                 start = Offset(14f, 14f),
                 end = Offset(w - 14f, 14f),
                 strokeWidth = 1.2f
             )
             drawLine(
-                color = WoodGoldAccent.copy(alpha = 0.35f),
+                color = boardTheme.accent.copy(alpha = 0.35f),
                 start = Offset(14f, h - 14f),
                 end = Offset(w - 14f, h - 14f),
                 strokeWidth = 1.2f
             )
         }
 
-        // Corner gold rivets for rich handcrafted look
-        GoldRivet(modifier = Modifier.align(Alignment.TopStart).padding(3.dp))
-        GoldRivet(modifier = Modifier.align(Alignment.TopEnd).padding(3.dp))
-        GoldRivet(modifier = Modifier.align(Alignment.BottomStart).padding(3.dp))
-        GoldRivet(modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp))
+        GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.TopStart).padding(3.dp))
+        GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.TopEnd).padding(3.dp))
+        GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.BottomStart).padding(3.dp))
+        GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp))
 
-        // Inner dynamic grid container
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(cols.toFloat() / rows.toFloat())
                 .padding(4.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(WoodBoardInner)
-                .border(2.dp, WoodCellEmptyBorder, RoundedCornerShape(12.dp))
+                .background(boardTheme.boardInner)
+                .border(2.dp, boardTheme.cellBorder, RoundedCornerShape(12.dp))
                 .onGloballyPositioned { coordinates ->
                     val pos = coordinates.positionInRoot()
                     val size = coordinates.size
@@ -128,8 +121,6 @@ fun WoodenBoardView(
                     ) {
                         for (c in 0 until cols) {
                             val cell = board.getOrNull(r)?.getOrNull(c) ?: BoardCell()
-
-                            // Check if current cell is within ghost piece preview
                             val isPreviewCell = if (draggedPiece != null && previewRow != null && previewCol != null) {
                                 val pRow = r - previewRow
                                 val pCol = c - previewCol
@@ -144,6 +135,9 @@ fun WoodenBoardView(
                                 col = c,
                                 isPreview = isPreviewCell,
                                 previewGemType = draggedPiece?.gemType,
+                                boardTheme = boardTheme,
+                                showGhostPreview = showGhostPreview,
+                                showGridCoords = showGridCoords,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -158,20 +152,16 @@ fun WoodenBoardView(
 }
 
 @Composable
-private fun GoldRivet(modifier: Modifier = Modifier) {
+private fun GoldRivet(accent: Color, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(8.dp)
             .clip(CircleShape)
             .background(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        WoodGoldAccent,
-                        WoodGoldBorder,
-                        WoodDarkBackground
-                    )
+                    colors = listOf(accent, accent.copy(alpha = 0.6f), WoodDarkBackground)
                 )
             )
-            .border(0.8.dp, WoodGoldAccent.copy(alpha = 0.8f), CircleShape)
+            .border(0.8.dp, accent.copy(alpha = 0.8f), CircleShape)
     )
 }

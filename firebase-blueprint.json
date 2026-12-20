@@ -1,0 +1,178 @@
+{
+  "entities": {
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Private cloud backup of a player's Block Blast levels, scores, stats, and preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this document."
+        },
+        "playerAlias": {
+          "type": "string",
+          "description": "Randomly generated anonymous player display name (e.g. Jugador #482193)."
+        },
+        "classicHighScore": {
+          "type": "integer",
+          "description": "Highest score achieved in Classic mode."
+        },
+        "unlockedLevel": {
+          "type": "integer",
+          "description": "Highest unlocked Adventure level (1..315)."
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Total stars earned across all Adventure levels (0..945)."
+        },
+        "totalLinesCleared": {
+          "type": "integer",
+          "description": "Lifetime count of completed lines."
+        },
+        "maxComboStreak": {
+          "type": "integer",
+          "description": "Best consecutive line-clear combo streak."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total number of games completed or started."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["EASY", "NORMAL", "EXPERT", "MASTER"],
+          "description": "Preferred difficulty mode."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "playerAlias",
+        "classicHighScore",
+        "unlockedLevel",
+        "totalStars",
+        "totalLinesCleared",
+        "maxComboStreak",
+        "gamesPlayed",
+        "difficulty",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LevelRecord": {
+      "title": "LevelRecord",
+      "description": "Best score and stars for an individual Adventure level under a user profile.",
+      "type": "object",
+      "properties": {
+        "levelId": {
+          "type": "integer",
+          "description": "Adventure level ID (1..315)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest score achieved on this level."
+        },
+        "stars": {
+          "type": "integer",
+          "description": "Highest star rating earned (0..3)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["levelId", "bestScore", "stars", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Anonymized public leaderboard record using a random alias with no PII or IP address.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID (matches document ID)."
+        },
+        "playerAlias": {
+          "type": "string",
+          "description": "Random anonymous alias displayed in rankings."
+        },
+        "classicHighScore": {
+          "type": "integer",
+          "description": "Highest score achieved in Classic mode."
+        },
+        "unlockedLevel": {
+          "type": "integer",
+          "description": "Highest Adventure level unlocked (1..315)."
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Total Adventure stars earned (0..945)."
+        },
+        "maxComboStreak": {
+          "type": "integer",
+          "description": "Highest combo streak achieved."
+        },
+        "totalLinesCleared": {
+          "type": "integer",
+          "description": "Lifetime lines cleared."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["EASY", "NORMAL", "EXPERT", "MASTER"],
+          "description": "Active difficulty tier."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC", "PRIVATE"],
+          "description": "Visibility of this record on the global leaderboard."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "playerAlias",
+        "classicHighScore",
+        "unlockedLevel",
+        "totalStars",
+        "maxComboStreak",
+        "totalLinesCleared",
+        "difficulty",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "Private player progress backup scoped exclusively to the authenticated owner."
+    },
+    "/users/{userId}/levelRecords/{levelId}": {
+      "schema": { "$ref": "#/entities/LevelRecord" },
+      "description": "Per-level Adventure best scores and stars owned by the user."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Anonymized global records leaderboard keyed by owner UID, containing no PII."
+    }
+  }
+}

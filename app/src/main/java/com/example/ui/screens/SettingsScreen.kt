@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -10,8 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,18 +25,36 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.engine.AdventureLevels
+import com.example.model.AnimationLevel
+import com.example.model.BoardTheme
+import com.example.model.DifficultyMode
+import com.example.ui.GameUiState
+import com.example.ui.components.AnimatedGemBackdrop
 import com.example.ui.theme.*
 
 @Composable
 fun SettingsScreen(
-    soundEnabled: Boolean,
-    hapticEnabled: Boolean,
+    state: GameUiState,
     onToggleSound: () -> Unit,
     onToggleHaptic: () -> Unit,
+    onSetDifficulty: (DifficultyMode) -> Unit,
+    onSetBoardTheme: (BoardTheme) -> Unit,
+    onToggleGhostPreview: () -> Unit,
+    onToggleGridCoords: () -> Unit,
+    onToggleParticles: () -> Unit,
+    onSetAnimationLevel: (AnimationLevel) -> Unit,
+    onToggleCloudPublic: () -> Unit,
+    onToggleAutoSync: () -> Unit,
+    onRerollAlias: () -> Unit,
+    onOpenRecords: () -> Unit,
+    onResetProgress: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
+
+    var showResetConfirm by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -48,14 +69,20 @@ fun SettingsScreen(
                     )
                 )
             )
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
+        AnimatedGemBackdrop(
+            animationLevel = state.animationLevel,
+            intensity = 0.65f
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header bar
             Row(
@@ -66,7 +93,6 @@ fun SettingsScreen(
                     onClick = onBack,
                     modifier = Modifier
                         .testTag("settings_back_button")
-                        .size(44.dp)
                         .clip(CircleShape)
                         .background(WoodDarkSurface)
                         .border(1.5.dp, WoodGoldBorder, CircleShape)
@@ -78,7 +104,7 @@ fun SettingsScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(14.dp))
 
                 Text(
                     text = "AJUSTES Y AYUDA",
@@ -89,138 +115,355 @@ fun SettingsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Settings card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(8.dp, RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(WoodPlaque)
-                    .border(2.dp, WoodGoldBorder, RoundedCornerShape(16.dp))
-                    .padding(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    // Sound FX
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Efectos de Sonido",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Tonos de colocación, explosión y fanfarrias",
-                                fontSize = 12.sp,
-                                color = WoodTextSecondary
-                            )
-                        }
-                        Switch(
-                            checked = soundEnabled,
-                            onCheckedChange = { onToggleSound() },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = WoodDarkSurface,
-                                checkedTrackColor = WoodGoldAccent,
-                                uncheckedThumbColor = WoodTextSecondary,
-                                uncheckedTrackColor = WoodDarkBackground
-                            )
+            // 1. Dificultad y Tablero
+            SettingsCard(title = "DIFICULTAD Y TABLERO", icon = Icons.Default.Tune) {
+                Text(
+                    text = "Nivel de dificultad",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = state.difficultyMode.description,
+                    fontSize = 12.sp,
+                    color = WoodTextSecondary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DifficultyMode.entries.forEach { mode ->
+                        val selected = mode == state.difficultyMode
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSetDifficulty(mode) },
+                            label = {
+                                Text(
+                                    text = mode.label,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 12.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = WoodGoldAccent,
+                                selectedLabelColor = WoodDarkSurface,
+                                containerColor = WoodDarkBackground,
+                                labelColor = WoodTextSecondary
+                            ),
+                            modifier = Modifier.testTag("difficulty_chip_${mode.name.lowercase()}")
                         )
                     }
+                }
 
-                    HorizontalDivider(color = WoodBoardBorder)
+                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 6.dp))
 
-                    // Haptic Feedback
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Vibración Háptica",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Respuesta táctil al encajar piezas y combos",
-                                fontSize = 12.sp,
-                                color = WoodTextSecondary
-                            )
+                Text(
+                    text = "Tema de madera del tablero",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BoardTheme.entries.forEach { theme ->
+                        val selected = theme == state.boardTheme
+                        Box(
+                            modifier = Modifier
+                                .testTag("theme_chip_${theme.name.lowercase()}")
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(theme.boardBorder)
+                                .border(
+                                    width = if (selected) 2.5.dp else 1.dp,
+                                    color = if (selected) WoodGoldAccent else WoodBoardBorder,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable { onSetBoardTheme(theme) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(theme.accent)
+                                )
+                                Text(
+                                    text = theme.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = Color.White
+                                )
+                            }
                         }
-                        Switch(
-                            checked = hapticEnabled,
-                            onCheckedChange = { onToggleHaptic() },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = WoodDarkSurface,
-                                checkedTrackColor = WoodGoldAccent,
-                                uncheckedThumbColor = WoodTextSecondary,
-                                uncheckedTrackColor = WoodDarkBackground
+                    }
+                }
+
+                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 6.dp))
+
+                SettingSwitchRow(
+                    title = "Vista previa fantasma",
+                    subtitle = "Resalta las celdas válidas al arrastrar piezas",
+                    checked = state.showGhostPreview,
+                    onToggle = onToggleGhostPreview,
+                    testTag = "switch_ghost_preview"
+                )
+                SettingSwitchRow(
+                    title = "Coordenadas tácticas",
+                    subtitle = "Muestra letras y números suaves en celdas vacías",
+                    checked = state.showGridCoords,
+                    onToggle = onToggleGridCoords,
+                    testTag = "switch_grid_coords"
+                )
+            }
+
+            // 2. Audio y Animaciones
+            SettingsCard(title = "AUDIO Y ANIMACIONES", icon = Icons.Default.GraphicEq) {
+                SettingSwitchRow(
+                    title = "Efectos de sonido",
+                    subtitle = "Tonos de colocación, explosión y fanfarrias",
+                    checked = state.soundEnabled,
+                    onToggle = onToggleSound,
+                    testTag = "switch_sound"
+                )
+                SettingSwitchRow(
+                    title = "Vibración háptica",
+                    subtitle = "Respuesta táctil al encajar piezas y combos",
+                    checked = state.hapticEnabled,
+                    onToggle = onToggleHaptic,
+                    testTag = "switch_haptic"
+                )
+                SettingSwitchRow(
+                    title = "Partículas de explosión",
+                    subtitle = "Destellos de gemas al completar líneas",
+                    checked = state.particlesEnabled,
+                    onToggle = onToggleParticles,
+                    testTag = "switch_particles"
+                )
+
+                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 4.dp))
+
+                Text(
+                    text = "Intensidad de animaciones",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AnimationLevel.entries.forEach { level ->
+                        val selected = level == state.animationLevel
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSetAnimationLevel(level) },
+                            label = { Text(level.label, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = WoodGoldAccent,
+                                selectedLabelColor = WoodDarkSurface,
+                                containerColor = WoodDarkBackground,
+                                labelColor = WoodTextSecondary
                             )
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            // 3. Nube y Privacidad
+            SettingsCard(title = "NUBE Y PRIVACIDAD", icon = Icons.Default.CloudSync) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Alias anónimo: ${state.playerAlias}",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = WoodGoldAccent
+                        )
+                        Text(
+                            text = "No se guarda tu correo ni IP en el ranking público",
+                            fontSize = 11.sp,
+                            color = WoodTextSecondary
+                        )
+                    }
+                    TextButton(onClick = onRerollAlias) {
+                        Text("Cambiar", color = WoodGoldAccent, fontWeight = FontWeight.Bold)
+                    }
+                }
 
-            // How to Play Card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(8.dp, RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(WoodDarkSurface)
-                    .border(1.5.dp, WoodBoardBorder, RoundedCornerShape(16.dp))
-                    .padding(18.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "CÓMO JUGAR",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Black,
-                        color = WoodGoldAccent,
-                        letterSpacing = 1.sp
-                    )
+                SettingSwitchRow(
+                    title = "Mostrar en ranking global",
+                    subtitle = "Comparte tu alias y récords en el podio mundial",
+                    checked = state.cloudLeaderboardPublic,
+                    onToggle = onToggleCloudPublic,
+                    testTag = "switch_cloud_public"
+                )
+                SettingSwitchRow(
+                    title = "Sincronización automática",
+                    subtitle = "Sube avances al completar niveles o cambiar récords",
+                    checked = state.autoCloudSync,
+                    onToggle = onToggleAutoSync,
+                    testTag = "switch_auto_sync"
+                )
 
-                    InstructionItem(
-                        number = "1",
-                        title = "Arrastra y Suelta",
-                        body = "Toma las 3 piezas poliominó de gemas de la bandeja inferior y colócalas en los espacios libres del tablero de madera."
-                    )
+                OutlinedButton(
+                    onClick = onOpenRecords,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = WoodGoldAccent)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Abrir Salón de Récords y Cuenta Google", color = WoodGoldAccent)
+                }
 
-                    InstructionItem(
-                        number = "2",
-                        title = "Limpia Filas y Columnas",
-                        body = "Cuando completes una fila horizontal o columna vertical entera, ¡las gemas explotarán liberando espacio y otorgando puntos!"
-                    )
+                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 4.dp))
 
-                    InstructionItem(
-                        number = "3",
-                        title = "Multiplicadores de Combo 🔥",
-                        body = "¡Destruye líneas en turnos consecutivos para activar la RACHA DE COMBOS (x2, x3, x4...) y multiplicar exponencialmente tu puntuación!"
-                    )
-
-                    InstructionItem(
-                        number = "4",
-                        title = "Doble y Triple Blast",
-                        body = "Si destruyes 2 o más líneas con una sola pieza, recibirás un bono masivo de puntos instantáneos."
-                    )
-
-                    InstructionItem(
-                        number = "5",
-                        title = "Modo Aventura",
-                        body = "Avanza por 15 niveles desafiantes con tableros dinámicos (7x7, 8x8), obstáculos de madera fijos y gemas congeladas que debes incorporar a tus líneas."
-                    )
+                OutlinedButton(
+                    onClick = { showResetConfirm = true },
+                    modifier = Modifier
+                        .testTag("reset_progress_button")
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.DeleteForever, contentDescription = null, tint = RubyHighlight, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Reiniciar progreso", color = RubyHighlight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+
+            // 4. How to Play Card
+            SettingsCard(title = "CÓMO JUGAR", icon = Icons.Default.HelpOutline) {
+                InstructionItem("1", "Arrastra y Suelta", "Toma las 3 piezas poliominó de la bandeja inferior y colócalas en espacios libres del tablero.")
+                InstructionItem("2", "Solo Puntúan las Líneas", "Los puntos se otorgan únicamente al completar filas o columnas completas y combos consecutivos.")
+                InstructionItem("3", "Racha de Combos", "Encadena líneas en turnos seguidos para activar multiplicadores (x2, x3, x4...) y bonos según dificultad.")
+                InstructionItem("4", "315 Niveles de Aventura", "Avanza por ${AdventureLevels.chapters.size} capítulos con tableros 7x7, 8x8, 9x9 y 10x10, obstáculos y gemas heladas.")
+                InstructionItem("5", "Récords y Progreso", "Tu puntuación, estrellas y niveles se guardan automáticamente y se respaldan en la nube con tu alias anónimo.")
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
         }
+    }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            containerColor = WoodPlaque,
+            title = { Text("¿Reiniciar progreso?", color = WoodGoldAccent, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se reiniciarán tu récord clásico, niveles desbloqueados y estrellas a cero. Tus preferencias visuales se conservarán.",
+                    color = WoodTextPrimary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirm = false
+                        onResetProgress()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = RubyPrimary)
+                ) {
+                    Text("Reiniciar", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Cancelar", color = WoodTextSecondary)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(8.dp, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(WoodPlaque)
+            .border(1.5.dp, WoodGoldBorder.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+            .padding(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(icon, contentDescription = null, tint = WoodGoldAccent, modifier = Modifier.size(18.dp))
+                Text(
+                    text = title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black,
+                    color = WoodGoldAccent,
+                    letterSpacing = 0.8.sp
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                color = WoodTextSecondary
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = { onToggle() },
+            modifier = Modifier.testTag(testTag),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = WoodDarkSurface,
+                checkedTrackColor = WoodGoldAccent,
+                uncheckedThumbColor = WoodTextSecondary,
+                uncheckedTrackColor = WoodDarkBackground
+            )
+        )
     }
 }
 
@@ -236,14 +479,14 @@ private fun InstructionItem(
     ) {
         Box(
             modifier = Modifier
-                .size(26.dp)
+                .size(24.dp)
                 .clip(CircleShape)
                 .background(WoodGoldAccent),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = number,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Black,
                 color = WoodDarkSurface
             )
@@ -252,16 +495,16 @@ private fun InstructionItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = body,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 color = WoodTextSecondary,
-                lineHeight = 16.sp
+                lineHeight = 15.sp
             )
         }
     }

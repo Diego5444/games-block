@@ -1,18 +1,23 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -21,7 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.engine.AdventureLevels
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
 
 @Composable
 fun PauseDialog(
@@ -59,7 +66,9 @@ fun PauseDialog(
                     .fillMaxWidth()
                     .height(48.dp),
                 shape = RoundedCornerShape(12.dp),
-                border = ButtonDefaults.outlinedButtonBorder.copy(brush = Brush.horizontalGradient(listOf(WoodGoldBorder, WoodGoldAccent)))
+                border = ButtonDefaults.outlinedButtonBorder.copy(
+                    brush = Brush.horizontalGradient(listOf(WoodGoldBorder, WoodGoldAccent))
+                )
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, tint = WoodGoldAccent)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -85,6 +94,7 @@ fun GameOverDialog(
     score: Int,
     highScore: Int,
     isNewRecord: Boolean,
+    isCloudSynced: Boolean = false,
     onRestart: () -> Unit,
     onHome: () -> Unit
 ) {
@@ -98,14 +108,13 @@ fun GameOverDialog(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Score card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(WoodDarkBackground)
                     .border(1.5.dp, WoodBoardBorder, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
+                    .padding(14.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -117,7 +126,7 @@ fun GameOverDialog(
                     )
                     Text(
                         text = score.toString(),
-                        fontSize = 32.sp,
+                        fontSize = 34.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.White
                     )
@@ -126,7 +135,7 @@ fun GameOverDialog(
 
                     if (isNewRecord) {
                         Text(
-                            text = "🏆 ¡NUEVO RÉCORD!",
+                            text = "¡NUEVO RÉCORD!",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = TopazHighlight
@@ -137,6 +146,26 @@ fun GameOverDialog(
                             fontSize = 13.sp,
                             color = WoodTextSecondary
                         )
+                    }
+
+                    if (isCloudSynced) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.CloudDone,
+                                contentDescription = "Sincronizado en la nube",
+                                tint = EmeraldHighlight,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Progreso guardado y sincronizado",
+                                fontSize = 11.sp,
+                                color = EmeraldHighlight
+                            )
+                        }
                     }
                 }
             }
@@ -181,24 +210,40 @@ fun LevelCompleteDialog(
     score: Int,
     starsEarned: Int,
     nextLevelId: Int?,
+    isCloudSynced: Boolean = false,
     onNextLevel: () -> Unit,
     onLevelMap: () -> Unit
 ) {
+    var shownStars by remember { mutableIntStateOf(0) }
+    LaunchedEffect(starsEarned) {
+        shownStars = 0
+        for (i in 1..starsEarned) {
+            delay(160)
+            shownStars = i
+        }
+    }
+
     Dialog(onDismissRequest = { /* Modal */ }) {
         WoodenDialogFrame(title = "¡NIVEL COMPLETADO!") {
-            // Stars row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 for (s in 1..3) {
-                    val active = s <= starsEarned
+                    val active = s <= shownStars
+                    val scale by animateFloatAsState(
+                        targetValue = if (active) 1.15f else 0.9f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                        label = "star_pop_$s"
+                    )
                     Icon(
                         imageVector = Icons.Default.Star,
-                        contentDescription = "Estrella",
+                        contentDescription = "Estrella $s",
                         tint = if (active) WoodGoldAccent else Color.DarkGray,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier
+                            .size(40.dp)
+                            .scale(scale)
                     )
                 }
             }
@@ -212,9 +257,29 @@ fun LevelCompleteDialog(
                 color = Color.White
             )
 
+            if (isCloudSynced) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        Icons.Default.CloudDone,
+                        contentDescription = "Progreso sincronizado",
+                        tint = EmeraldHighlight,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "Progreso guardado y sincronizado",
+                        fontSize = 11.sp,
+                        color = EmeraldHighlight
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(18.dp))
 
-            if (nextLevelId != null && nextLevelId <= 15) {
+            if (nextLevelId != null && nextLevelId <= AdventureLevels.TOTAL_LEVELS) {
                 Button(
                     onClick = onNextLevel,
                     modifier = Modifier
@@ -225,7 +290,7 @@ fun LevelCompleteDialog(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        text = "SIGUIENTE NIVEL",
+                        text = "SIGUIENTE NIVEL ($nextLevelId)",
                         color = WoodDarkSurface,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
@@ -241,7 +306,9 @@ fun LevelCompleteDialog(
                     .fillMaxWidth()
                     .height(48.dp),
                 shape = RoundedCornerShape(12.dp),
-                border = ButtonDefaults.outlinedButtonBorder.copy(brush = Brush.horizontalGradient(listOf(WoodGoldBorder, WoodGoldAccent)))
+                border = ButtonDefaults.outlinedButtonBorder.copy(
+                    brush = Brush.horizontalGradient(listOf(WoodGoldBorder, WoodGoldAccent))
+                )
             ) {
                 Text(text = "Mapa de Niveles", color = WoodGoldAccent, fontWeight = FontWeight.SemiBold)
             }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VolumeMute
@@ -45,8 +47,10 @@ fun TopGameHud(
     movesLeft: Int?,
     comboStreak: Int,
     soundEnabled: Boolean,
+    musicEnabled: Boolean,
     onPauseClick: () -> Unit,
     onSoundToggle: () -> Unit,
+    onMusicToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -82,21 +86,42 @@ fun TopGameHud(
                 StreakFlameBadge(comboStreak = comboStreak)
             }
 
-            // Sound toggle (keeps M3 48dp minimum touch target)
-            IconButton(
-                onClick = onSoundToggle,
-                modifier = Modifier
-                    .testTag("sound_toggle_button")
-                    .clip(CircleShape)
-                    .background(WoodDarkSurface)
-                    .border(1.5.dp, WoodBoardBorder, CircleShape)
+            // Audio toggles (keep M3 48dp minimum touch targets)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (soundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeMute,
-                    contentDescription = "Sonido",
-                    tint = if (soundEnabled) WoodGoldAccent else WoodTextSecondary,
-                    modifier = Modifier.size(22.dp)
-                )
+                IconButton(
+                    onClick = onMusicToggle,
+                    modifier = Modifier
+                        .testTag("music_toggle_button")
+                        .clip(CircleShape)
+                        .background(WoodDarkSurface)
+                        .border(1.5.dp, WoodBoardBorder, CircleShape)
+                ) {
+                    Icon(
+                        imageVector = if (musicEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
+                        contentDescription = if (musicEnabled) "Silenciar música" else "Activar música",
+                        tint = if (musicEnabled) WoodGoldAccent else WoodTextSecondary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onSoundToggle,
+                    modifier = Modifier
+                        .testTag("sound_toggle_button")
+                        .clip(CircleShape)
+                        .background(WoodDarkSurface)
+                        .border(1.5.dp, WoodBoardBorder, CircleShape)
+                ) {
+                    Icon(
+                        imageVector = if (soundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeMute,
+                        contentDescription = if (soundEnabled) "Silenciar efectos" else "Activar efectos",
+                        tint = if (soundEnabled) WoodGoldAccent else WoodTextSecondary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
 

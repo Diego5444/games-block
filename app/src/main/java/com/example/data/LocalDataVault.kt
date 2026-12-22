@@ -88,6 +88,8 @@ class LocalDataVault(context: Context) {
                 levelScores = scoresMap,
                 levelStars = starsMap,
                 soundEnabled = json.optBoolean("soundEnabled", true),
+                musicEnabled = json.optBoolean("musicEnabled", true),
+                musicVolume = json.optDouble("musicVolume", 0.75).toFloat().coerceIn(0f, 1f),
                 hapticEnabled = json.optBoolean("hapticEnabled", true),
                 difficultyMode = DifficultyMode.fromNameSafe(json.optString("difficultyMode")).name,
                 boardTheme = BoardTheme.fromNameSafe(json.optString("boardTheme")).name,
@@ -151,6 +153,8 @@ class LocalDataVault(context: Context) {
             put("difficultyMode", data.difficultyMode)
             put("boardTheme", data.boardTheme)
             put("soundEnabled", data.soundEnabled)
+            put("musicEnabled", data.musicEnabled)
+            put("musicVolume", data.musicVolume.toDouble())
             put("hapticEnabled", data.hapticEnabled)
             put("showGhostPreview", data.showGhostPreview)
             put("showGridCoords", data.showGridCoords)

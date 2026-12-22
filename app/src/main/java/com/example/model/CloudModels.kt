@@ -76,6 +76,8 @@ data class LocalGameData(
     val levelScores: Map<Int, Int> = emptyMap(),
     val levelStars: Map<Int, Int> = emptyMap(),
     val soundEnabled: Boolean = true,
+    val musicEnabled: Boolean = true,
+    val musicVolume: Float = 0.75f,
     val hapticEnabled: Boolean = true,
     val difficultyMode: String = DifficultyMode.NORMAL.name,
     val boardTheme: String = BoardTheme.CLASSIC_OAK.name,

@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.engine.AdventureLevels
 import com.example.model.AnimationLevel
 import com.example.model.BoardTheme
@@ -37,6 +38,8 @@ import com.example.ui.theme.*
 fun SettingsScreen(
     state: GameUiState,
     onToggleSound: () -> Unit,
+    onToggleMusic: () -> Unit,
+    onSetMusicVolume: (Float) -> Unit,
     onToggleHaptic: () -> Unit,
     onSetDifficulty: (DifficultyMode) -> Unit,
     onSetBoardTheme: (BoardTheme) -> Unit,
@@ -55,6 +58,7 @@ fun SettingsScreen(
     BackHandler { onBack() }
 
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showTermsDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -239,6 +243,48 @@ fun SettingsScreen(
                     testTag = "switch_sound"
                 )
                 SettingSwitchRow(
+                    title = "Música de fondo",
+                    subtitle = "Banda sonora ambiental en bucle continuo",
+                    checked = state.musicEnabled,
+                    onToggle = onToggleMusic,
+                    testTag = "switch_music"
+                )
+                if (state.musicEnabled) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Volumen de música",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = WoodTextPrimary
+                            )
+                            Text(
+                                text = "${(state.musicVolume * 100).toInt()}%",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = WoodGoldAccent
+                            )
+                        }
+                        Slider(
+                            value = state.musicVolume,
+                            onValueChange = onSetMusicVolume,
+                            valueRange = 0f..1f,
+                            modifier = Modifier.testTag("music_volume_slider"),
+                            colors = SliderDefaults.colors(
+                                thumbColor = WoodGoldAccent,
+                                activeTrackColor = WoodGoldAccent,
+                                inactiveTrackColor = WoodDarkBackground
+                            )
+                        )
+                    }
+                }
+                SettingSwitchRow(
                     title = "Vibración háptica",
                     subtitle = "Respuesta táctil al encajar piezas y combos",
                     checked = state.hapticEnabled,
@@ -357,6 +403,117 @@ fun SettingsScreen(
                 InstructionItem("5", "Récords y Progreso", "Tu puntuación, estrellas y niveles se guardan automáticamente y se respaldan en la nube con tu alias anónimo.")
             }
 
+            // 5. Información, Estadísticas y Términos y Condiciones
+            SettingsCard(title = "INFORMACIÓN Y TÉRMINOS", icon = Icons.Default.Info) {
+                Text(
+                    text = "Estadísticas del jugador",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingsStatTile(
+                            label = "Récord clásico",
+                            value = state.classicHighScore.toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        SettingsStatTile(
+                            label = "Puntos aventura",
+                            value = state.totalAdventureScore.toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingsStatTile(
+                            label = "Nivel actual",
+                            value = "${state.unlockedLevel}/${AdventureLevels.TOTAL_LEVELS}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        SettingsStatTile(
+                            label = "Estrellas",
+                            value = "${state.totalStars}/${AdventureLevels.MAX_TOTAL_STARS}",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingsStatTile(
+                            label = "Líneas limpias",
+                            value = state.totalLinesCleared.toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        SettingsStatTile(
+                            label = "Combo máximo",
+                            value = if (state.maxComboStreak > 0) "x${state.maxComboStreak}" else "0",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingsStatTile(
+                            label = "Partidas jugadas",
+                            value = state.gamesPlayed.toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        SettingsStatTile(
+                            label = "Niveles superados",
+                            value = state.completedLevelsCount.toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 4.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Blixora — Gem & Wood Puzzle",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = WoodGoldAccent
+                    )
+                    Text(
+                        text = "Versión ${BuildConfig.VERSION_NAME} · Propiedad de North Field Apps",
+                        fontSize = 12.sp,
+                        color = WoodTextSecondary
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { showTermsDialog = true },
+                    modifier = Modifier
+                        .testTag("terms_and_conditions_button")
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Description,
+                        contentDescription = null,
+                        tint = WoodGoldAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Términos y Condiciones",
+                        color = WoodGoldAccent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
         }
     }
@@ -387,6 +544,63 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
                     Text("Cancelar", color = WoodTextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showTermsDialog) {
+        AlertDialog(
+            onDismissRequest = { showTermsDialog = false },
+            containerColor = WoodPlaque,
+            title = {
+                Text(
+                    text = "Términos y Condiciones",
+                    color = WoodGoldAccent,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TermsSection(
+                        title = "1. Propiedad intelectual",
+                        body = "El nombre comercial Blixora, su logotipo, personajes, ilustraciones, fondos, iconos, música y todas las imágenes de la aplicación son propiedad exclusiva de North Field Apps (cuenta de desarrollador en Google Play)."
+                    )
+                    TermsSection(
+                        title = "2. Licencia de uso",
+                        body = "Se otorga una licencia personal, limitada y no comercial para jugar Blixora en tu dispositivo. No está permitido copiar, modificar, distribuir ni reutilizar el nombre, código o recursos gráficos sin autorización previa por escrito de North Field Apps."
+                    )
+                    TermsSection(
+                        title = "3. Datos y privacidad",
+                        body = "Tu progreso y ajustes se guardan en el dispositivo. Si vinculas tu cuenta de Google, tus récords se sincronizan en la nube usando únicamente un alias anónimo, sin mostrar tu correo electrónico ni tu dirección IP en el ranking público."
+                    )
+                    TermsSection(
+                        title = "4. Actualizaciones y cambios",
+                        body = "North Field Apps puede actualizar funciones, niveles, contenido visual o estos términos en futuras versiones para mejorar la experiencia y cumplir con las políticas de Google Play."
+                    )
+                    Text(
+                        text = "© North Field Apps · Blixora v${BuildConfig.VERSION_NAME}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = WoodGoldAccent,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showTermsDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = WoodGoldAccent),
+                    modifier = Modifier.testTag("close_terms_dialog_button")
+                ) {
+                    Text("Entendido", color = WoodDarkSurface, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -507,5 +721,58 @@ private fun InstructionItem(
                 lineHeight = 15.sp
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsStatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(WoodDarkBackground.copy(alpha = 0.85f))
+            .border(1.dp, WoodBoardBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.Start
+    ) {
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            color = WoodTextSecondary,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Black,
+            color = WoodGoldAccent,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun TermsSection(
+    title: String,
+    body: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White
+        )
+        Text(
+            text = body,
+            fontSize = 11.sp,
+            color = WoodTextPrimary.copy(alpha = 0.90f),
+            lineHeight = 16.sp
+        )
     }
 }

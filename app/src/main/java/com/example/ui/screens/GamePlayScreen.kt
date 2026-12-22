@@ -173,8 +173,10 @@ fun GamePlayScreen(
                     movesLeft = state.movesLeft,
                     comboStreak = state.comboStreak,
                     soundEnabled = state.soundEnabled,
+                    musicEnabled = state.musicEnabled,
                     onPauseClick = { viewModel.pauseGame() },
-                    onSoundToggle = { viewModel.toggleSound() }
+                    onSoundToggle = { viewModel.toggleSound() },
+                    onMusicToggle = { viewModel.toggleMusic() }
                 )
 
                 // Center: Wooden Game Board

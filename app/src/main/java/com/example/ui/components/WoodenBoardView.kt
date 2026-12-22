@@ -93,7 +93,7 @@ fun WoodenBoardView(
         GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.BottomStart).padding(3.dp))
         GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp))
 
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(cols.toFloat() / rows.toFloat())

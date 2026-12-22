@@ -210,7 +210,7 @@ fun RecordsScreen(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_records_trophy_banner_1797739972736),
-                            contentDescription = "Trofeo campeón de Block Blast",
+                            contentDescription = "Trofeo campeón de Blixora",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )

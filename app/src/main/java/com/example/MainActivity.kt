@@ -16,6 +16,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.attemptAutoSignIn
 import com.example.model.Screen
@@ -50,8 +53,28 @@ fun BlockBlastApp(
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
+
+    // Automatically play background music when app is visible and pause when backgrounded
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.onAppForeground()
+                Lifecycle.Event.ON_PAUSE -> viewModel.onAppBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            viewModel.onAppForeground()
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onAppBackground()
+        }
+    }
 
     // Keep ViewModel synced with Firebase Auth state (no anonymous auth; Google Sign-In only)
     DisposableEffect(Unit) {
@@ -134,6 +157,8 @@ fun BlockBlastApp(
             SettingsScreen(
                 state = state,
                 onToggleSound = { viewModel.toggleSound() },
+                onToggleMusic = { viewModel.toggleMusic() },
+                onSetMusicVolume = { viewModel.setMusicVolume(it) },
                 onToggleHaptic = { viewModel.toggleHaptic() },
                 onSetDifficulty = { viewModel.setDifficultyMode(it) },
                 onSetBoardTheme = { viewModel.setBoardTheme(it) },

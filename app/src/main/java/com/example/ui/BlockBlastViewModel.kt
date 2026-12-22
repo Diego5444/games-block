@@ -11,6 +11,7 @@ import com.example.engine.BoardLogic
 import com.example.engine.ShapeDefinitions
 import com.example.model.*
 import com.example.ui.theme.*
+import com.example.util.BackgroundMusicPlayer
 import com.example.util.SoundEffects
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -61,6 +62,8 @@ data class GameUiState(
     val gamesPlayed: Int = 0,
     // Settings
     val soundEnabled: Boolean = true,
+    val musicEnabled: Boolean = true,
+    val musicVolume: Float = BackgroundMusicPlayer.DEFAULT_USER_VOLUME,
     val hapticEnabled: Boolean = true,
     val difficultyMode: DifficultyMode = DifficultyMode.NORMAL,
     val boardTheme: BoardTheme = BoardTheme.CLASSIC_OAK,
@@ -87,6 +90,7 @@ class BlockBlastViewModel @JvmOverloads constructor(
 
     private val repository = GameRepository(application)
     private val soundEffects = SoundEffects(application)
+    private val backgroundMusic = BackgroundMusicPlayer(application)
     val lineClearViewModel = LineClearViewModel()
 
     private val cloudRepository: CloudLeaderboardRepository? = try {
@@ -101,6 +105,12 @@ class BlockBlastViewModel @JvmOverloads constructor(
 
     private val _uiState = MutableStateFlow(buildInitialState())
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
+
+    init {
+        val snap = _uiState.value
+        backgroundMusic.updateSettings(enabled = snap.musicEnabled, volume = snap.musicVolume)
+        updateMusicMoodForState()
+    }
 
     private fun buildInitialState(): GameUiState {
         val snap = repository.getSnapshot()
@@ -121,6 +131,8 @@ class BlockBlastViewModel @JvmOverloads constructor(
             maxComboStreak = snap.maxComboStreak,
             gamesPlayed = snap.gamesPlayed,
             soundEnabled = snap.soundEnabled,
+            musicEnabled = snap.musicEnabled,
+            musicVolume = snap.musicVolume,
             hapticEnabled = snap.hapticEnabled,
             difficultyMode = DifficultyMode.fromNameSafe(snap.difficultyMode),
             boardTheme = BoardTheme.fromNameSafe(snap.boardTheme),
@@ -274,6 +286,26 @@ class BlockBlastViewModel @JvmOverloads constructor(
             refreshLocalSnapshot()
         }
         _uiState.update { it.copy(currentScreen = screen) }
+        updateMusicMoodForState()
+    }
+
+    fun onAppForeground() {
+        updateMusicMoodForState()
+        backgroundMusic.onAppForeground()
+    }
+
+    fun onAppBackground() {
+        backgroundMusic.onAppBackground()
+    }
+
+    private fun updateMusicMoodForState() {
+        val s = _uiState.value
+        val mood = when {
+            s.currentScreen != Screen.GAMEPLAY -> BackgroundMusicPlayer.PlaybackMood.MENU
+            s.isPaused || s.isGameOver || s.isLevelComplete -> BackgroundMusicPlayer.PlaybackMood.DUCKED
+            else -> BackgroundMusicPlayer.PlaybackMood.GAMEPLAY
+        }
+        backgroundMusic.setMood(mood)
     }
 
     fun startClassicGame() {
@@ -308,6 +340,7 @@ class BlockBlastViewModel @JvmOverloads constructor(
                 particles = emptyList()
             )
         }
+        updateMusicMoodForState()
     }
 
     fun startAdventureLevel(levelId: Int) {
@@ -348,6 +381,7 @@ class BlockBlastViewModel @JvmOverloads constructor(
                 particles = emptyList()
             )
         }
+        updateMusicMoodForState()
     }
 
     fun restartCurrentGame() {
@@ -359,10 +393,12 @@ class BlockBlastViewModel @JvmOverloads constructor(
 
     fun pauseGame() {
         _uiState.update { it.copy(isPaused = true) }
+        updateMusicMoodForState()
     }
 
     fun resumeGame() {
         _uiState.update { it.copy(isPaused = false) }
+        updateMusicMoodForState()
     }
 
     fun setDragging(index: Int?, row: Int? = null, col: Int? = null) {
@@ -477,6 +513,7 @@ class BlockBlastViewModel @JvmOverloads constructor(
                 repository.recordComboStreak(lineResult.newStreak)
 
                 if (lineResult.multiplier > 1) {
+                    backgroundMusic.duckTemporarily(650L)
                     soundEffects.playCombo(lineResult.multiplier, state.soundEnabled, state.hapticEnabled)
                 } else {
                     soundEffects.playLineClear(state.soundEnabled, state.hapticEnabled)
@@ -555,6 +592,7 @@ class BlockBlastViewModel @JvmOverloads constructor(
                     refreshLocalSnapshot()
                     autoSyncIfEnabled(currentLevel.levelId, currentScore, stars)
 
+                    backgroundMusic.duckTemporarily(1500L)
                     soundEffects.playLevelWin(state.soundEnabled, state.hapticEnabled)
 
                     _uiState.update {
@@ -563,12 +601,15 @@ class BlockBlastViewModel @JvmOverloads constructor(
                             starsEarned = stars
                         )
                     }
+                    updateMusicMoodForState()
                     return@launch
                 } else if (remainingMoves != null && remainingMoves <= 0) {
                     delay(280)
                     autoSyncIfEnabled()
+                    backgroundMusic.duckTemporarily(1300L)
                     soundEffects.playGameOver(state.soundEnabled, state.hapticEnabled)
                     _uiState.update { it.copy(isGameOver = true) }
+                    updateMusicMoodForState()
                     return@launch
                 }
             }
@@ -576,8 +617,10 @@ class BlockBlastViewModel @JvmOverloads constructor(
             val currentBoard = _uiState.value.board
             if (!BoardLogic.canAnyPieceBePlaced(currentBoard, availablePieces)) {
                 autoSyncIfEnabled()
+                backgroundMusic.duckTemporarily(1300L)
                 soundEffects.playGameOver(state.soundEnabled, state.hapticEnabled)
                 _uiState.update { it.copy(isGameOver = true) }
+                updateMusicMoodForState()
             }
         }
     }
@@ -638,6 +681,20 @@ class BlockBlastViewModel @JvmOverloads constructor(
         val next = !_uiState.value.soundEnabled
         repository.setSoundEnabled(next)
         _uiState.update { it.copy(soundEnabled = next) }
+    }
+
+    fun toggleMusic() {
+        val next = !_uiState.value.musicEnabled
+        repository.setMusicEnabled(next)
+        _uiState.update { it.copy(musicEnabled = next) }
+        backgroundMusic.updateSettings(enabled = next, volume = _uiState.value.musicVolume)
+    }
+
+    fun setMusicVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        repository.setMusicVolume(clamped)
+        _uiState.update { it.copy(musicVolume = clamped) }
+        backgroundMusic.updateSettings(enabled = _uiState.value.musicEnabled, volume = clamped)
     }
 
     fun toggleHaptic() {
@@ -714,6 +771,7 @@ class BlockBlastViewModel @JvmOverloads constructor(
     override fun onCleared() {
         super.onCleared()
         leaderboardJob?.cancel()
+        backgroundMusic.release()
         soundEffects.release()
     }
 }

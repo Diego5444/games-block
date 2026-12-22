@@ -211,6 +211,12 @@ class GameRepository(context: Context) {
     fun isSoundEnabled(): Boolean = getSnapshot().soundEnabled
     fun setSoundEnabled(enabled: Boolean) { updateAndSave { it.copy(soundEnabled = enabled) } }
 
+    fun isMusicEnabled(): Boolean = getSnapshot().musicEnabled
+    fun setMusicEnabled(enabled: Boolean) { updateAndSave { it.copy(musicEnabled = enabled) } }
+
+    fun getMusicVolume(): Float = getSnapshot().musicVolume
+    fun setMusicVolume(volume: Float) { updateAndSave { it.copy(musicVolume = volume.coerceIn(0f, 1f)) } }
+
     fun isHapticEnabled(): Boolean = getSnapshot().hapticEnabled
     fun setHapticEnabled(enabled: Boolean) { updateAndSave { it.copy(hapticEnabled = enabled) } }
 

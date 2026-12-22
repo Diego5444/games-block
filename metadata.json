@@ -1,6 +1,6 @@
 {
-  "name": "Block Blast",
-  "description": "Juego de puzzle Block Blast con gemas brillantes, madera pulida, combos multiplicadores y niveles progresivos.",
+  "name": "Blixora",
+  "description": "Blixora: Gem & Wood Puzzle de North Field Apps. Juego de puzzle mágico con gemas brillantes, combos multiplicadores, 315 niveles progresivos y ranking global.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

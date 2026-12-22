@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-blockbla-f608b206-0e03-4348-ac2e-d7310a2ca42f",
+      "database": "ai-studio-android-gamesblo-01ac0a7b-19bc-4b72-aa20-d279345baba5",
       "rules": "firestore.rules"
     }
   ],

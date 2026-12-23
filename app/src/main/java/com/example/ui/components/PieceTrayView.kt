@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.BlockPiece
+import com.example.model.BoardTheme
 import com.example.ui.theme.*
 
 /**
@@ -46,25 +47,32 @@ fun PieceTrayView(
     onDragStart: (index: Int, startPositionInRoot: Offset) -> Unit,
     onDragMove: (index: Int, dragPositionInRoot: Offset) -> Unit,
     onDragRelease: (index: Int, finalPositionInRoot: Offset?) -> Unit,
+    boardTheme: BoardTheme = BoardTheme.MAGIC_CASTLE,
     modifier: Modifier = Modifier
 ) {
+    val trayColors = listOf(
+        boardTheme.panelTop.copy(alpha = 0.94f),
+        boardTheme.panelBottom.copy(alpha = 0.97f)
+    )
+    val trayBorderColors = listOf(
+        BlixoraGoldBorder,
+        boardTheme.accent,
+        BlixoraGoldHighlight,
+        boardTheme.accent,
+        BlixoraGoldBorder
+    )
+
     Box(
         modifier = modifier
             .testTag("piece_tray_view")
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .shadow(12.dp, RoundedCornerShape(20.dp), spotColor = Color.Black)
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .shadow(12.dp, RoundedCornerShape(20.dp), spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
             .clip(RoundedCornerShape(20.dp))
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(WoodDarkSurface.copy(alpha = 0.96f), WoodDarkBackground.copy(alpha = 0.98f))
-                )
-            )
+            .background(brush = Brush.verticalGradient(colors = trayColors))
             .border(
-                width = 2.dp,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(WoodBoardBorder, WoodGoldBorder.copy(alpha = 0.7f), WoodBoardBorder)
-                ),
+                width = 2.5.dp,
+                brush = Brush.horizontalGradient(colors = trayBorderColors),
                 shape = RoundedCornerShape(20.dp)
             )
             .padding(vertical = 10.dp, horizontal = 6.dp),
@@ -82,7 +90,7 @@ fun PieceTrayView(
                 },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (selectedTrayIndex != null) WoodGoldAccent else WoodTextSecondary,
+                color = if (selectedTrayIndex != null) boardTheme.accent else Color.White.copy(alpha = 0.92f),
                 modifier = Modifier.padding(bottom = 4.dp)
             )
 
@@ -105,6 +113,7 @@ fun PieceTrayView(
                                 index = index,
                                 isSelected = selectedTrayIndex == index,
                                 isDragging = activeDragIndex == index,
+                                boardTheme = boardTheme,
                                 onSelect = { onPieceSelect(index) },
                                 onDragStart = { pos -> onDragStart(index, pos) },
                                 onDragMove = { pos -> onDragMove(index, pos) },
@@ -115,8 +124,8 @@ fun PieceTrayView(
                                 modifier = Modifier
                                     .size(72.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(WoodCellEmpty.copy(alpha = 0.45f))
-                                    .border(1.dp, WoodCellEmptyBorder.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                    .background(boardTheme.cellEmpty.copy(alpha = 0.50f))
+                                    .border(1.dp, boardTheme.cellBorder.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                             )
                         }
                     }
@@ -132,6 +141,7 @@ private fun TraySlotItem(
     index: Int,
     isSelected: Boolean,
     isDragging: Boolean,
+    boardTheme: BoardTheme,
     onSelect: () -> Unit,
     onDragStart: (touchInRoot: Offset) -> Unit,
     onDragMove: (touchInRoot: Offset) -> Unit,
@@ -163,10 +173,10 @@ private fun TraySlotItem(
             .fillMaxSize()
             .scale(if (isSelected) pulseScale else 1f)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) WoodPlaque else Color.Transparent)
+            .background(if (isSelected) boardTheme.frameTop.copy(alpha = 0.72f) else Color.Transparent)
             .border(
                 width = if (isSelected) 2.dp else 0.dp,
-                color = if (isSelected) WoodGoldAccent else Color.Transparent,
+                color = if (isSelected) boardTheme.accent else Color.Transparent,
                 shape = RoundedCornerShape(12.dp)
             )
             .onGloballyPositioned { coordinates ->

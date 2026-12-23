@@ -16,6 +16,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
@@ -31,7 +33,7 @@ fun WoodenBoardView(
     draggedPiece: BlockPiece?,
     previewRow: Int?,
     previewCol: Int?,
-    boardTheme: BoardTheme = BoardTheme.CLASSIC_OAK,
+    boardTheme: BoardTheme = BoardTheme.MAGIC_CASTLE,
     showGhostPreview: Boolean = true,
     showGridCoords: Boolean = false,
     modifier: Modifier = Modifier,
@@ -45,26 +47,31 @@ fun WoodenBoardView(
         modifier = modifier
             .testTag("wooden_game_board")
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .shadow(elevation = 14.dp, shape = RoundedCornerShape(20.dp), spotColor = Color.Black)
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .shadow(
+                elevation = 16.dp,
+                shape = RoundedCornerShape(20.dp),
+                spotColor = boardTheme.glowColor
+            )
             .clip(RoundedCornerShape(20.dp))
             .background(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        boardTheme.boardBorder,
-                        boardTheme.boardInner,
-                        boardTheme.boardBorder
+                        boardTheme.frameTop,
+                        boardTheme.frameMid,
+                        boardTheme.frameBottom
                     )
                 )
             )
             .border(
-                width = 3.5.dp,
+                width = 4.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        boardTheme.accent.copy(alpha = 0.9f),
-                        boardTheme.boardBorder,
-                        boardTheme.accent.copy(alpha = 0.65f),
-                        boardTheme.boardBorder
+                        BlixoraGoldHighlight,
+                        boardTheme.accent,
+                        BlixoraGoldDeep,
+                        boardTheme.accent,
+                        BlixoraGoldHighlight
                     )
                 ),
                 shape = RoundedCornerShape(20.dp)
@@ -75,23 +82,23 @@ fun WoodenBoardView(
             val w = size.width
             val h = size.height
             drawLine(
-                color = boardTheme.accent.copy(alpha = 0.35f),
-                start = Offset(14f, 14f),
-                end = Offset(w - 14f, 14f),
-                strokeWidth = 1.2f
+                color = boardTheme.accent.copy(alpha = 0.40f),
+                start = Offset(18f, 14f),
+                end = Offset(w - 18f, 14f),
+                strokeWidth = 1.4f
             )
             drawLine(
-                color = boardTheme.accent.copy(alpha = 0.35f),
-                start = Offset(14f, h - 14f),
-                end = Offset(w - 14f, h - 14f),
-                strokeWidth = 1.2f
+                color = boardTheme.accent.copy(alpha = 0.40f),
+                start = Offset(18f, h - 14f),
+                end = Offset(w - 18f, h - 14f),
+                strokeWidth = 1.4f
             )
         }
 
-        GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.TopStart).padding(3.dp))
-        GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.TopEnd).padding(3.dp))
-        GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.BottomStart).padding(3.dp))
-        GoldRivet(accent = boardTheme.accent, modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp))
+        CornerGemDiamond(core = boardTheme.cornerGemCore, modifier = Modifier.align(Alignment.TopStart))
+        CornerGemDiamond(core = boardTheme.cornerGemCore, modifier = Modifier.align(Alignment.TopEnd))
+        CornerGemDiamond(core = boardTheme.cornerGemCore, modifier = Modifier.align(Alignment.BottomStart))
+        CornerGemDiamond(core = boardTheme.cornerGemCore, modifier = Modifier.align(Alignment.BottomEnd))
 
         Box(
             modifier = Modifier
@@ -152,16 +159,29 @@ fun WoodenBoardView(
 }
 
 @Composable
-private fun GoldRivet(accent: Color, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(8.dp)
-            .clip(CircleShape)
-            .background(
-                brush = Brush.radialGradient(
-                    colors = listOf(accent, accent.copy(alpha = 0.6f), WoodDarkBackground)
-                )
+private fun CornerGemDiamond(core: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(17.dp)) {
+        val w = size.width
+        val h = size.height
+        val diamond = Path().apply {
+            moveTo(w / 2f, 0f)
+            lineTo(w, h / 2f)
+            lineTo(w / 2f, h)
+            lineTo(0f, h / 2f)
+            close()
+        }
+        drawPath(
+            path = diamond,
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White, core, core.copy(alpha = 0.72f), Color(0xFF1A072E)),
+                center = Offset(w * 0.42f, h * 0.36f),
+                radius = w * 0.62f
             )
-            .border(0.8.dp, accent.copy(alpha = 0.8f), CircleShape)
-    )
+        )
+        drawPath(
+            path = diamond,
+            color = BlixoraGoldHighlight,
+            style = Stroke(width = 2.4f)
+        )
+    }
 }

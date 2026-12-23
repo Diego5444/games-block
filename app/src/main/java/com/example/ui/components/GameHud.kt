@@ -2,12 +2,14 @@ package com.example.ui.components
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Pause
@@ -16,22 +18,29 @@ import androidx.compose.material.icons.filled.VolumeMute
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.AnimationLevel
+import com.example.model.BoardTheme
 import com.example.model.ComboFeedback
 import com.example.model.GameMode
 import com.example.model.LevelConfig
@@ -51,8 +60,16 @@ fun TopGameHud(
     onPauseClick: () -> Unit,
     onSoundToggle: () -> Unit,
     onMusicToggle: () -> Unit,
+    boardTheme: BoardTheme = BoardTheme.MAGIC_CASTLE,
+    animationLevel: AnimationLevel = AnimationLevel.FULL,
     modifier: Modifier = Modifier
 ) {
+    val btnBg = boardTheme.panelBottom.copy(alpha = 0.92f)
+    val btnBorder = Brush.linearGradient(
+        colors = listOf(BlixoraGoldHighlight, BlixoraGoldBorder, boardTheme.accent)
+    )
+    val iconActiveTint = BlixoraGoldBright
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -69,14 +86,15 @@ fun TopGameHud(
                 onClick = onPauseClick,
                 modifier = Modifier
                     .testTag("pause_button")
+                    .shadow(6.dp, CircleShape, spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
                     .clip(CircleShape)
-                    .background(WoodDarkSurface)
-                    .border(1.5.dp, WoodGoldBorder, CircleShape)
+                    .background(btnBg)
+                    .border(2.dp, btnBorder, CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.Default.Pause,
                     contentDescription = "Pausa",
-                    tint = WoodGoldAccent,
+                    tint = iconActiveTint,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -95,14 +113,15 @@ fun TopGameHud(
                     onClick = onMusicToggle,
                     modifier = Modifier
                         .testTag("music_toggle_button")
+                        .shadow(6.dp, CircleShape, spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
                         .clip(CircleShape)
-                        .background(WoodDarkSurface)
-                        .border(1.5.dp, WoodBoardBorder, CircleShape)
+                        .background(btnBg)
+                        .border(2.dp, btnBorder, CircleShape)
                 ) {
                     Icon(
                         imageVector = if (musicEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
                         contentDescription = if (musicEnabled) "Silenciar música" else "Activar música",
-                        tint = if (musicEnabled) WoodGoldAccent else WoodTextSecondary,
+                        tint = if (musicEnabled) iconActiveTint else WoodTextSecondary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -111,14 +130,15 @@ fun TopGameHud(
                     onClick = onSoundToggle,
                     modifier = Modifier
                         .testTag("sound_toggle_button")
+                        .shadow(6.dp, CircleShape, spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
                         .clip(CircleShape)
-                        .background(WoodDarkSurface)
-                        .border(1.5.dp, WoodBoardBorder, CircleShape)
+                        .background(btnBg)
+                        .border(2.dp, btnBorder, CircleShape)
                 ) {
                     Icon(
                         imageVector = if (soundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeMute,
                         contentDescription = if (soundEnabled) "Silenciar efectos" else "Activar efectos",
-                        tint = if (soundEnabled) WoodGoldAccent else WoodTextSecondary,
+                        tint = if (soundEnabled) iconActiveTint else WoodTextSecondary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -130,7 +150,11 @@ fun TopGameHud(
         // Mode specific stats
         when (gameMode) {
             is GameMode.Classic -> {
-                ClassicScoreHeader(score = score, highScore = highScore)
+                ClassicScoreHeader(
+                    score = score,
+                    highScore = highScore,
+                    boardTheme = boardTheme
+                )
             }
             is GameMode.Adventure -> {
                 if (levelConfig != null) {
@@ -138,7 +162,9 @@ fun TopGameHud(
                         levelConfig = levelConfig,
                         currentScore = score,
                         levelHighScore = highScore,
-                        movesLeft = movesLeft
+                        movesLeft = movesLeft,
+                        boardTheme = boardTheme,
+                        animationLevel = animationLevel
                     )
                 }
             }
@@ -147,24 +173,34 @@ fun TopGameHud(
 }
 
 @Composable
-private fun ClassicScoreHeader(score: Int, highScore: Int) {
+private fun ClassicScoreHeader(
+    score: Int,
+    highScore: Int,
+    boardTheme: BoardTheme
+) {
+    val pillColors = listOf(
+        boardTheme.panelTop.copy(alpha = 0.93f),
+        boardTheme.panelBottom.copy(alpha = 0.96f)
+    )
+    val borderBrush = Brush.horizontalGradient(
+        colors = listOf(BlixoraGoldBorder, BlixoraGoldHighlight, BlixoraGoldBorder)
+    )
+
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Current score plaque
         Box(
             modifier = Modifier
                 .weight(1f)
-                .shadow(6.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(WoodPlaque, WoodDarkSurface)
-                    )
-                )
-                .border(2.dp, WoodGoldBorder, RoundedCornerShape(14.dp))
-                .padding(vertical = 8.dp, horizontal = 12.dp),
+                .shadow(10.dp, RoundedCornerShape(16.dp), spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
+                .clip(RoundedCornerShape(16.dp))
+                .background(brush = Brush.verticalGradient(colors = pillColors))
+                .border(2.dp, borderBrush, RoundedCornerShape(16.dp))
+                .padding(vertical = 7.dp, horizontal = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -172,13 +208,13 @@ private fun ClassicScoreHeader(score: Int, highScore: Int) {
                     text = "PUNTUACIÓN",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = WoodGoldAccent,
-                    letterSpacing = 1.sp
+                    color = Color.White.copy(alpha = 0.92f),
+                    letterSpacing = 0.8.sp
                 )
                 Text(
                     text = score.toString(),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
                     color = Color.White
                 )
             }
@@ -188,15 +224,11 @@ private fun ClassicScoreHeader(score: Int, highScore: Int) {
         Box(
             modifier = Modifier
                 .weight(1f)
-                .shadow(6.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(WoodDarkSurface, WoodDarkBackground)
-                    )
-                )
-                .border(1.5.dp, WoodBoardBorder, RoundedCornerShape(14.dp))
-                .padding(vertical = 8.dp, horizontal = 12.dp),
+                .shadow(10.dp, RoundedCornerShape(16.dp), spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
+                .clip(RoundedCornerShape(16.dp))
+                .background(brush = Brush.verticalGradient(colors = pillColors))
+                .border(2.dp, borderBrush, RoundedCornerShape(16.dp))
+                .padding(vertical = 7.dp, horizontal = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -204,14 +236,14 @@ private fun ClassicScoreHeader(score: Int, highScore: Int) {
                     text = "RÉCORD",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = WoodTextSecondary,
-                    letterSpacing = 1.sp
+                    color = Color.White.copy(alpha = 0.92f),
+                    letterSpacing = 0.8.sp
                 )
                 Text(
                     text = highScore.toString(),
                     fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = WoodGoldAccent
+                    fontWeight = FontWeight.Black,
+                    color = Color.White
                 )
             }
         }
@@ -223,85 +255,296 @@ private fun AdventureScoreHeader(
     levelConfig: LevelConfig,
     currentScore: Int,
     levelHighScore: Int,
-    movesLeft: Int?
+    movesLeft: Int?,
+    boardTheme: BoardTheme,
+    animationLevel: AnimationLevel
 ) {
     val displayBest = maxOf(levelHighScore, currentScore)
     val isBeatingBest = currentScore > 0 && currentScore >= levelHighScore && levelHighScore > 0
 
+    val targetScore = levelConfig.targetScore.coerceAtLeast(1)
+    val rawProgress = (currentScore.toFloat() / targetScore).coerceIn(0f, 1f)
+    val star1Frac = (levelConfig.star1Score.toFloat() / targetScore).coerceIn(0.15f, 0.92f)
+    val star2Frac = (levelConfig.star2Score.toFloat() / targetScore).coerceIn(star1Frac + 0.05f, 0.96f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress,
+        animationSpec = tween(420, easing = FastOutSlowInEasing),
+        label = "progress_anim"
+    )
+
+    val isFullAnim = animationLevel != AnimationLevel.REDUCED
+    val infiniteTransition = rememberInfiniteTransition(label = "adventure_hud_fx")
+    val shimmerOffset by infiniteTransition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (animationLevel == AnimationLevel.FULL) 2100 else 3200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_offset"
+    )
+    val sparklePulse by infiniteTransition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sparkle_pulse"
+    )
+
+    val shape = RoundedCornerShape(18.dp)
+    val borderBrush = Brush.horizontalGradient(
+        colors = listOf(
+            BlixoraGoldBorder,
+            boardTheme.accent,
+            BlixoraGoldHighlight,
+            boardTheme.accent,
+            BlixoraGoldBorder
+        )
+    )
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(6.dp, RoundedCornerShape(14.dp))
-            .clip(RoundedCornerShape(14.dp))
+            .shadow(12.dp, shape, spotColor = boardTheme.glowColor.copy(alpha = 0.55f))
+            .clip(shape)
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(WoodPlaque, WoodDarkSurface)
+                    colors = listOf(
+                        boardTheme.panelTop.copy(alpha = 0.95f),
+                        boardTheme.panelBottom.copy(alpha = 0.97f)
+                    )
                 )
             )
-            .border(2.dp, WoodGoldBorder, RoundedCornerShape(14.dp))
-            .padding(10.dp)
+            .border(2.5.dp, borderBrush, shape)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        // Decorative corner diamond filigree & soft top highlight inside plaque
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(boardTheme.glowColor.copy(alpha = 0.16f), Color.Transparent),
+                    startY = 0f,
+                    endY = h * 0.45f
+                ),
+                size = Size(w, h * 0.45f)
+            )
+            // Corner micro-diamonds matching the realm gem color
+            val pad = 9.dp.toPx()
+            val d = 4.2.dp.toPx()
+            listOf(
+                Offset(pad, pad),
+                Offset(w - pad, pad),
+                Offset(pad, h - pad),
+                Offset(w - pad, h - pad)
+            ).forEach { center ->
+                val diamond = Path().apply {
+                    moveTo(center.x, center.y - d)
+                    lineTo(center.x + d * 0.8f, center.y)
+                    lineTo(center.x, center.y + d)
+                    lineTo(center.x - d * 0.8f, center.y)
+                    close()
+                }
+                drawPath(diamond, color = boardTheme.cornerGemCore.copy(alpha = 0.72f))
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.85f),
+                    radius = d * 0.25f,
+                    center = Offset(center.x, center.y - d * 0.12f)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            // Level title + realm spark badge + moves pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = levelConfig.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = WoodGoldAccent,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = boardTheme.accent,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .scale(if (isFullAnim) (0.95f + (sparklePulse - 0.72f) * 0.22f) else 1f)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = levelConfig.title,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        color = boardTheme.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 if (movesLeft != null) {
-                    Text(
-                        text = "Mov: $movesLeft",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (movesLeft <= 5) RubyHighlight else WoodTextPrimary
-                    )
+                    val lowMoves = movesLeft <= 5
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (lowMoves) RubyPrimary.copy(alpha = 0.88f)
+                                else boardTheme.frameTop.copy(alpha = 0.90f)
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (lowMoves) RubyHighlight else boardTheme.accent.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "Mov: $movesLeft",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(7.dp))
 
-            // Star progress bar (completes 100% when reaching targetScore)
-            val targetScore = levelConfig.targetScore.coerceAtLeast(1)
-            val rawProgress = (currentScore.toFloat() / targetScore).coerceIn(0f, 1f)
-            val animatedProgress by animateFloatAsState(
-                targetValue = rawProgress,
-                animationSpec = tween(350, easing = FastOutSlowInEasing),
-                label = "progress_anim"
-            )
-
+            // Animated themed magical progress bar with shimmering sweep, star milestones & glowing tip
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(14.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(WoodDarkBackground)
-                    .border(1.dp, WoodGoldBorder.copy(alpha = 0.5f), RoundedCornerShape(7.dp))
+                    .height(18.dp)
+                    .shadow(
+                        elevation = if (rawProgress >= 1f) 8.dp else 4.dp,
+                        shape = RoundedCornerShape(9.dp),
+                        spotColor = boardTheme.glowColor.copy(alpha = 0.65f)
+                    )
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(boardTheme.cellEmpty)
+                    .border(
+                        width = 1.5.dp,
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                boardTheme.bevelHighlight.copy(alpha = 0.7f),
+                                boardTheme.accent.copy(alpha = 0.9f),
+                                boardTheme.bevelHighlight.copy(alpha = 0.7f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(9.dp)
+                    )
             ) {
-                // Animated fill
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(animatedProgress)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val fillW = (w * animatedProgress).coerceIn(0f, w)
+
+                    // Recessed inner top shadow
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent),
+                            startY = 0f,
+                            endY = h * 0.55f
+                        ),
+                        cornerRadius = CornerRadius(h / 2f, h / 2f)
+                    )
+
+                    if (fillW > 2f) {
+                        val radius = CornerRadius(h / 2f, h / 2f)
+                        drawRoundRect(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
-                                    TopazPrimary,
-                                    WoodGoldAccent,
-                                    WoodGoldBorder
-                                )
-                            )
+                                    boardTheme.progressStart,
+                                    boardTheme.progressMid,
+                                    boardTheme.progressEnd
+                                ),
+                                startX = 0f,
+                                endX = w
+                            ),
+                            size = Size(fillW, h),
+                            cornerRadius = radius
                         )
-                )
+
+                        // Upper liquid-crystal glossy highlight
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.52f),
+                                    Color.White.copy(alpha = 0.08f)
+                                ),
+                                startY = 1.dp.toPx(),
+                                endY = h * 0.52f
+                            ),
+                            topLeft = Offset(2.dp.toPx(), 1.5.dp.toPx()),
+                            size = Size((fillW - 4.dp.toPx()).coerceAtLeast(0f), h * 0.42f),
+                            cornerRadius = CornerRadius(h / 3f, h / 3f)
+                        )
+
+                        // Animated sweeping magic shimmer beam
+                        if (isFullAnim) {
+                            val beamX = w * shimmerOffset
+                            val beamHalf = w * 0.14f
+                            drawRoundRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.55f),
+                                        Color.Transparent
+                                    ),
+                                    startX = beamX - beamHalf,
+                                    endX = beamX + beamHalf
+                                ),
+                                size = Size(fillW, h),
+                                cornerRadius = radius
+                            )
+                        }
+
+                        // Glowing leading sparkle tip
+                        if (fillW > h * 0.5f) {
+                            val tipCenter = Offset((fillW - h * 0.25f).coerceIn(h * 0.35f, w - h * 0.35f), h / 2f)
+                            val pulse = if (isFullAnim) sparklePulse else 1f
+                            drawCircle(
+                                color = boardTheme.progressEnd.copy(alpha = 0.55f),
+                                radius = h * 0.48f * pulse.coerceAtMost(1.18f),
+                                center = tipCenter
+                            )
+                            val sr = h * 0.30f * pulse.coerceAtMost(1.12f)
+                            val starPath = Path().apply {
+                                moveTo(tipCenter.x, tipCenter.y - sr)
+                                lineTo(tipCenter.x + sr * 0.28f, tipCenter.y - sr * 0.28f)
+                                lineTo(tipCenter.x + sr, tipCenter.y)
+                                lineTo(tipCenter.x + sr * 0.28f, tipCenter.y + sr * 0.28f)
+                                lineTo(tipCenter.x, tipCenter.y + sr)
+                                lineTo(tipCenter.x - sr * 0.28f, tipCenter.y + sr * 0.28f)
+                                lineTo(tipCenter.x - sr, tipCenter.y)
+                                lineTo(tipCenter.x - sr * 0.28f, tipCenter.y - sr * 0.28f)
+                                close()
+                            }
+                            drawPath(starPath, color = Color.White)
+                        }
+                    }
+
+                    // Milestone notches for Star 1 and Star 2
+                    listOf(star1Frac, star2Frac).forEach { frac ->
+                        val nx = w * frac
+                        drawLine(
+                            color = Color.White.copy(alpha = if (animatedProgress >= frac) 0.72f else 0.28f),
+                            start = Offset(nx, 2.dp.toPx()),
+                            end = Offset(nx, h - 2.dp.toPx()),
+                            strokeWidth = 1.5.dp.toPx()
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -316,44 +559,84 @@ private fun AdventureScoreHeader(
                     Text(
                         text = "$currentScore / ${levelConfig.targetScore} PTS ($percent%)",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (rawProgress >= 1f) WoodGoldAccent else Color.White
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (rawProgress >= 1f) BlixoraGoldBright else Color.White
                     )
                     Text(
                         text = if (isBeatingBest) "★ ¡Nuevo récord de nivel: $displayBest!" else "Récord del nivel: $displayBest pts",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isBeatingBest) TopazHighlight else WoodTextSecondary
+                        color = if (isBeatingBest) boardTheme.accent else Color.White.copy(alpha = 0.74f)
                     )
                 }
 
-                // 3 stars indicator
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                // 3 animated glowing stars indicator
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     val star1 = currentScore >= levelConfig.star1Score
                     val star2 = currentScore >= levelConfig.star2Score
                     val star3 = currentScore >= levelConfig.targetScore
 
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = "Estrella 1",
-                        tint = if (star1) WoodGoldAccent else Color.DarkGray,
-                        modifier = Modifier.size(19.dp)
+                    ThemedProgressStar(
+                        earned = star1,
+                        boardTheme = boardTheme,
+                        contentDescription = "Estrella 1"
                     )
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = "Estrella 2",
-                        tint = if (star2) WoodGoldAccent else Color.DarkGray,
-                        modifier = Modifier.size(19.dp)
+                    ThemedProgressStar(
+                        earned = star2,
+                        boardTheme = boardTheme,
+                        contentDescription = "Estrella 2"
                     )
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = "Estrella 3",
-                        tint = if (star3) WoodGoldAccent else Color.DarkGray,
-                        modifier = Modifier.size(19.dp)
+                    ThemedProgressStar(
+                        earned = star3,
+                        boardTheme = boardTheme,
+                        contentDescription = "Estrella 3"
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ThemedProgressStar(
+    earned: Boolean,
+    boardTheme: BoardTheme,
+    contentDescription: String
+) {
+    val popScale by animateFloatAsState(
+        targetValue = if (earned) 1.12f else 0.92f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "star_pop"
+    )
+    val haloColor = remember(boardTheme) { boardTheme.glowColor.copy(alpha = 0.45f) }
+
+    Box(
+        modifier = Modifier
+            .size(24.dp)
+            .scale(popScale)
+            .clip(CircleShape)
+            .background(
+                if (earned) haloColor else boardTheme.cellEmpty.copy(alpha = 0.65f)
+            )
+            .border(
+                width = if (earned) 1.dp else 0.75.dp,
+                color = if (earned) BlixoraGoldHighlight.copy(alpha = 0.85f) else boardTheme.cellBorder.copy(alpha = 0.55f),
+                shape = CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.Star,
+            contentDescription = contentDescription,
+            tint = if (earned) BlixoraGoldBright else boardTheme.bevelHighlight.copy(alpha = 0.42f),
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 

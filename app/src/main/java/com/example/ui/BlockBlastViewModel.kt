@@ -66,7 +66,8 @@ data class GameUiState(
     val musicVolume: Float = BackgroundMusicPlayer.DEFAULT_USER_VOLUME,
     val hapticEnabled: Boolean = true,
     val difficultyMode: DifficultyMode = DifficultyMode.NORMAL,
-    val boardTheme: BoardTheme = BoardTheme.CLASSIC_OAK,
+    val boardTheme: BoardTheme = BoardTheme.MAGIC_CASTLE,
+    val spellDuelEventId: Int = 0,
     val showGhostPreview: Boolean = true,
     val showGridCoords: Boolean = false,
     val particlesEnabled: Boolean = true,
@@ -538,7 +539,8 @@ class BlockBlastViewModel @JvmOverloads constructor(
                         score = currentScore,
                         comboStreak = lineResult.newStreak,
                         lastComboFeedback = boostedFeedback,
-                        isClearingAnimation = false
+                        isClearingAnimation = false,
+                        spellDuelEventId = it.spellDuelEventId + 1
                     )
                 }
                 refreshLocalSnapshot()

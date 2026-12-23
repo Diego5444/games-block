@@ -165,7 +165,7 @@ fun SettingsScreen(
                 HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 6.dp))
 
                 Text(
-                    text = "Tema de madera del tablero",
+                    text = "Escenario mágico (6 temas)",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -183,31 +183,41 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .testTag("theme_chip_${theme.name.lowercase()}")
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(theme.boardBorder)
+                                .shadow(
+                                    elevation = if (selected) 8.dp else 2.dp,
+                                    shape = RoundedCornerShape(14.dp),
+                                    spotColor = theme.glowColor.copy(alpha = 0.6f)
+                                )
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(theme.panelTop, theme.frameTop)
+                                    )
+                                )
                                 .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) WoodGoldAccent else WoodBoardBorder,
-                                    shape = RoundedCornerShape(12.dp)
+                                    width = if (selected) 2.5.dp else 1.2.dp,
+                                    color = if (selected) BlixoraGoldBright else theme.accent.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(14.dp)
                                 )
                                 .clickable { onSetBoardTheme(theme) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(12.dp)
+                                        .size(13.dp)
                                         .clip(CircleShape)
-                                        .background(theme.accent)
+                                        .background(theme.cornerGemCore)
+                                        .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                                 )
                                 Text(
                                     text = theme.label,
                                     fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
                                     color = Color.White
                                 )
                             }

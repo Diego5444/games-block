@@ -33,7 +33,7 @@ fun WoodenCellView(
     col: Int,
     isPreview: Boolean = false,
     previewGemType: GemType? = null,
-    boardTheme: BoardTheme = BoardTheme.CLASSIC_OAK,
+    boardTheme: BoardTheme = BoardTheme.MAGIC_CASTLE,
     showGhostPreview: Boolean = true,
     showGridCoords: Boolean = false,
     modifier: Modifier = Modifier

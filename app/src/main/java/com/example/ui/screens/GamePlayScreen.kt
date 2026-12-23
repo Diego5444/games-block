@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.engine.BoardLogic
 import com.example.model.BlockPiece
+import com.example.model.BoardTheme
 import com.example.model.GameMode
 import com.example.model.Screen
 import com.example.ui.BlockBlastViewModel
@@ -136,18 +137,16 @@ fun GamePlayScreen(
             .background(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        WoodDarkBackground,
-                        WoodDarkSurface,
-                        WoodBoardInner,
-                        WoodDarkBackground
+                        state.boardTheme.panelBottom,
+                        state.boardTheme.boardInner,
+                        state.boardTheme.panelBottom
                     )
                 )
             )
     ) {
-        // Clearly visible animated faceted squares & ambient burst rings behind gameplay
-        AnimatedGemBackdrop(
-            animationLevel = state.animationLevel,
-            intensity = 0.72f
+        RealmBackdrop(
+            boardTheme = state.boardTheme,
+            animationLevel = state.animationLevel
         )
 
         Box(
@@ -174,43 +173,62 @@ fun GamePlayScreen(
                     comboStreak = state.comboStreak,
                     soundEnabled = state.soundEnabled,
                     musicEnabled = state.musicEnabled,
+                    boardTheme = state.boardTheme,
+                    animationLevel = state.animationLevel,
                     onPauseClick = { viewModel.pauseGame() },
                     onSoundToggle = { viewModel.toggleSound() },
                     onMusicToggle = { viewModel.toggleMusic() }
                 )
 
-                // Center: Wooden Game Board
+                // Center: Witch/Wizard Duel Stage + Game Board
                 val activePiece = (state.draggedPieceIndex ?: state.selectedTrayIndex)?.let {
                     state.trayPieces.getOrNull(it)
                 }
 
-                WoodenBoardView(
-                    board = state.board,
-                    draggedPiece = activePiece,
-                    previewRow = state.previewRow,
-                    previewCol = state.previewCol,
-                    boardTheme = state.boardTheme,
-                    showGhostPreview = state.showGhostPreview,
-                    showGridCoords = state.showGridCoords,
-                    onCellClick = { r, c ->
-                        viewModel.onBoardCellClick(r, c)
-                    },
-                    onBoardBoundsChanged = { offset, size, rows, cols ->
-                        boardOffset = offset
-                        boardSize = size
-                        boardRows = rows
-                        boardCols = cols
-                    },
+                Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .padding(vertical = 4.dp)
-                )
+                        .fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    MagicCastleDuelStage(
+                        spellDuelEventId = state.spellDuelEventId,
+                        animationLevel = state.animationLevel,
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp)
+                            .offset(y = 14.dp)
+                            .zIndex(2f)
+                    )
+
+                    WoodenBoardView(
+                        board = state.board,
+                        draggedPiece = activePiece,
+                        previewRow = state.previewRow,
+                        previewCol = state.previewCol,
+                        boardTheme = state.boardTheme,
+                        showGhostPreview = state.showGhostPreview,
+                        showGridCoords = state.showGridCoords,
+                        onCellClick = { r, c ->
+                            viewModel.onBoardCellClick(r, c)
+                        },
+                        onBoardBoundsChanged = { offset, size, rows, cols ->
+                            boardOffset = offset
+                            boardSize = size
+                            boardRows = rows
+                            boardCols = cols
+                        },
+                        modifier = Modifier
+                            .padding(vertical = 4.dp)
+                            .zIndex(1f)
+                    )
+                }
 
                 // Bottom: Piece Tray View
                 PieceTrayView(
                     trayPieces = state.trayPieces,
                     selectedTrayIndex = state.selectedTrayIndex,
                     activeDragIndex = state.draggedPieceIndex,
+                    boardTheme = state.boardTheme,
                     onPieceSelect = { idx ->
                         viewModel.selectPiece(idx)
                     },
@@ -252,6 +270,8 @@ fun GamePlayScreen(
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
+
+            // (Black witch cat now sits cleanly centered on the top golden rim inside MagicCastleDuelStage)
 
             // Global Floating Drag Overlay converted precisely from Root coords into local overlay coords
             val draggedIdx = state.draggedPieceIndex

@@ -80,7 +80,7 @@ data class LocalGameData(
     val musicVolume: Float = 0.75f,
     val hapticEnabled: Boolean = true,
     val difficultyMode: String = DifficultyMode.NORMAL.name,
-    val boardTheme: String = BoardTheme.CLASSIC_OAK.name,
+    val boardTheme: String = BoardTheme.MAGIC_CASTLE.name,
     val showGhostPreview: Boolean = true,
     val showGridCoords: Boolean = false,
     val particlesEnabled: Boolean = true,

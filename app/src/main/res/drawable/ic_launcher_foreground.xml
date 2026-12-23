@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_block_blast"
+        android:drawable="@drawable/ic_blixora_launcher_art"
         android:gravity="center" />
 </layer-list>

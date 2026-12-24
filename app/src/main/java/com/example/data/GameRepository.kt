@@ -4,20 +4,23 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.engine.AdventureLevels
 import com.example.model.AnimationLevel
+import com.example.model.BlockStyle
 import com.example.model.BoardTheme
+import com.example.model.CharacterSkin
 import com.example.model.DifficultyMode
 import com.example.model.LocalGameData
+import com.example.model.PowerUpType
 import com.example.model.UserProgressDoc
 
 /**
  * Primary local game repository backed by LocalDataVault
- * (structured JSON stored in app's internal data folder: files/block_blast_data.json).
+ * (structured JSON stored in app's internal data folder: files/blixora_data.json).
  * Automatically migrates any legacy SharedPreferences progress on first launch.
  */
 class GameRepository(context: Context) {
 
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences("block_blast_prefs", Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences("blixora_prefs", Context.MODE_PRIVATE)
     private val vault = LocalDataVault(context.applicationContext)
     private var cache: LocalGameData
 
@@ -244,6 +247,255 @@ class GameRepository(context: Context) {
     fun isAutoCloudSyncEnabled(): Boolean = getSnapshot().autoCloudSync
     fun setAutoCloudSyncEnabled(enabled: Boolean) { updateAndSave { it.copy(autoCloudSync = enabled) } }
 
+    // Economy & Power-ups
+    fun addCoins(amount: Int) {
+        if (amount <= 0) return
+        updateAndSave { it.copy(coins = it.coins + amount, totalCoinsCollected = it.totalCoinsCollected + amount) }
+    }
+
+    fun spendCoins(amount: Int): Boolean {
+        var success = false
+        updateAndSave { data ->
+            if (data.coins >= amount && amount >= 0) {
+                success = true
+                data.copy(coins = data.coins - amount)
+            } else data
+        }
+        return success
+    }
+
+    fun addPowerUp(type: PowerUpType, count: Int = 1) {
+        if (count <= 0) return
+        updateAndSave { data ->
+            val updated = data.powerUps.toMutableMap()
+            updated[type.name] = (updated[type.name] ?: 0) + count
+            data.copy(powerUps = updated)
+        }
+    }
+
+    fun consumePowerUp(type: PowerUpType): Boolean {
+        var success = false
+        updateAndSave { data ->
+            val current = data.powerUps[type.name] ?: 0
+            if (current > 0) {
+                success = true
+                val updated = data.powerUps.toMutableMap()
+                updated[type.name] = current - 1
+                data.copy(powerUps = updated, totalPowerUpsUsed = data.totalPowerUpsUsed + 1)
+            } else data
+        }
+        return success
+    }
+
+    fun buyPowerUp(type: PowerUpType): Boolean {
+        var success = false
+        updateAndSave { data ->
+            if (data.coins >= type.coinCost) {
+                success = true
+                val updated = data.powerUps.toMutableMap()
+                updated[type.name] = (updated[type.name] ?: 0) + 1
+                data.copy(coins = data.coins - type.coinCost, powerUps = updated)
+            } else data
+        }
+        return success
+    }
+
+    // Cosmetics: Block Styles & Character Skins
+    fun unlockOrSelectBlockStyle(style: BlockStyle): Boolean {
+        var ok = false
+        updateAndSave { data ->
+            val alreadyUnlocked = style.name in data.unlockedBlockStyles ||
+                (style.starsRequired > 0 && data.totalStarsEarned >= style.starsRequired)
+            when {
+                alreadyUnlocked -> {
+                    ok = true
+                    data.copy(
+                        unlockedBlockStyles = data.unlockedBlockStyles + style.name,
+                        selectedBlockStyle = style.name
+                    )
+                }
+                style.coinCost > 0 && data.coins >= style.coinCost -> {
+                    ok = true
+                    data.copy(
+                        coins = data.coins - style.coinCost,
+                        unlockedBlockStyles = data.unlockedBlockStyles + style.name,
+                        selectedBlockStyle = style.name
+                    )
+                }
+                else -> data
+            }
+        }
+        return ok
+    }
+
+    fun unlockOrSelectCharacterSkin(skin: CharacterSkin): Boolean {
+        var ok = false
+        updateAndSave { data ->
+            val alreadyUnlocked = skin.name in data.unlockedSkins ||
+                (skin.starsRequired > 0 && data.totalStarsEarned >= skin.starsRequired)
+            when {
+                alreadyUnlocked -> {
+                    ok = true
+                    data.copy(
+                        unlockedSkins = data.unlockedSkins + skin.name,
+                        selectedCharacterSkin = skin.name
+                    )
+                }
+                skin.coinCost > 0 && data.coins >= skin.coinCost -> {
+                    ok = true
+                    data.copy(
+                        coins = data.coins - skin.coinCost,
+                        unlockedSkins = data.unlockedSkins + skin.name,
+                        selectedCharacterSkin = skin.name
+                    )
+                }
+                else -> data
+            }
+        }
+        return ok
+    }
+
+    fun unlockOrSelectRealm(theme: BoardTheme): Boolean {
+        var ok = false
+        updateAndSave { data ->
+            val alreadyUnlocked = theme.name in data.unlockedRealms || theme.coinCost == 0
+            when {
+                alreadyUnlocked -> {
+                    ok = true
+                    data.copy(
+                        unlockedRealms = data.unlockedRealms + theme.name,
+                        boardTheme = theme.name
+                    )
+                }
+                theme.coinCost > 0 && data.coins >= theme.coinCost -> {
+                    ok = true
+                    data.copy(
+                        coins = data.coins - theme.coinCost,
+                        unlockedRealms = data.unlockedRealms + theme.name,
+                        boardTheme = theme.name
+                    )
+                }
+                else -> data
+            }
+        }
+        return ok
+    }
+
+    // Daily Reward & Daily Challenge
+    fun claimDailyReward(): DailyRewardTier? {
+        val today = BlixoraMetaCatalog.currentEpochDay()
+        var claimed: DailyRewardTier? = null
+        updateAndSave { data ->
+            if (!BlixoraMetaCatalog.canClaimDailyReward(data, today)) return@updateAndSave data
+            val tier = BlixoraMetaCatalog.nextDailyRewardTier(data, today)
+            claimed = tier
+            val updatedPu = data.powerUps.toMutableMap()
+            if (tier.bonusPowerUp != null && tier.bonusCount > 0) {
+                updatedPu[tier.bonusPowerUp.name] = (updatedPu[tier.bonusPowerUp.name] ?: 0) + tier.bonusCount
+            }
+            data.copy(
+                coins = data.coins + tier.coins,
+                totalCoinsCollected = data.totalCoinsCollected + tier.coins,
+                powerUps = updatedPu,
+                dailyStreakDay = tier.day,
+                lastDailyClaimEpochDay = today
+            )
+        }
+        return claimed
+    }
+
+    fun recordDailyChallengeComplete(epochDay: Long, score: Int): Int {
+        var coinBonus = 0
+        updateAndSave { data ->
+            val firstTimeToday = data.lastDailyChallengeCompletedDay < epochDay
+            coinBonus = if (firstTimeToday) 150 else 0
+            data.copy(
+                coins = data.coins + coinBonus,
+                totalCoinsCollected = data.totalCoinsCollected + coinBonus,
+                lastDailyChallengeCompletedDay = maxOf(data.lastDailyChallengeCompletedDay, epochDay),
+                dailyChallengeBestScore = maxOf(data.dailyChallengeBestScore, score)
+            )
+        }
+        return coinBonus
+    }
+
+    // Missions
+    fun claimMission(missionId: String): Int {
+        val def = BlixoraMetaCatalog.missions.firstOrNull { it.id == missionId } ?: return 0
+        var reward = 0
+        updateAndSave { data ->
+            if (missionId in data.claimedMissions) return@updateAndSave data
+            val prog = BlixoraMetaCatalog.missionProgress(def, data)
+            if (prog >= def.target) {
+                reward = def.coinReward
+                data.copy(
+                    coins = data.coins + reward,
+                    totalCoinsCollected = data.totalCoinsCollected + reward,
+                    claimedMissions = data.claimedMissions + missionId
+                )
+            } else data
+        }
+        return reward
+    }
+
+    // Extra lifetime counters
+    fun addIceBroken(count: Int) {
+        if (count <= 0) return
+        updateAndSave { it.copy(totalIceBroken = it.totalIceBroken + count) }
+    }
+
+    fun addBombsDefused(count: Int) {
+        if (count <= 0) return
+        updateAndSave { it.copy(totalBombsDefused = it.totalBombsDefused + count) }
+    }
+
+    fun addGemsCollected(count: Int) {
+        if (count <= 0) return
+        updateAndSave { it.copy(totalGemsCollected = it.totalGemsCollected + count) }
+    }
+
+    // Tutorial & Mid-Game Resume Save
+    fun setTutorialCompleted() {
+        updateAndSave { it.copy(tutorialCompleted = true) }
+    }
+
+    fun saveActiveMatchJson(json: String) {
+        updateAndSave { it.copy(savedGameJson = json) }
+    }
+
+    fun clearActiveMatch() {
+        updateAndSave { if (it.savedGameJson.isEmpty()) it else it.copy(savedGameJson = "") }
+    }
+
+    fun applyGiftCodeReward(reward: GiftCodeReward) {
+        updateAndSave { data ->
+            val updatedPu = data.powerUps.toMutableMap()
+            if (reward.bonusPowerUps > 0) {
+                PowerUpType.entries.forEach { p ->
+                    updatedPu[p.name] = (updatedPu[p.name] ?: 0) + reward.bonusPowerUps
+                }
+            }
+            data.copy(
+                coins = data.coins + reward.rewardCoins.coerceAtLeast(0),
+                totalCoinsCollected = data.totalCoinsCollected + reward.rewardCoins.coerceAtLeast(0),
+                powerUps = updatedPu,
+                unlockedRealms = if (reward.unlockAllRealms) {
+                    data.unlockedRealms + BoardTheme.entries.map { it.name }
+                } else data.unlockedRealms,
+                unlockedBlockStyles = if (reward.unlockAllBlockStyles) {
+                    data.unlockedBlockStyles + BlockStyle.entries.map { it.name }
+                } else data.unlockedBlockStyles,
+                unlockedSkins = if (reward.unlockAllSkins) {
+                    data.unlockedSkins + CharacterSkin.entries.map { it.name }
+                } else data.unlockedSkins,
+                unlockedLevel = if (reward.unlockAllLevels) 315 else data.unlockedLevel
+            )
+        }
+        if (reward.unlockAllLevels) {
+            prefs.edit().putInt(KEY_UNLOCKED_LEVEL, 315).apply()
+        }
+    }
+
     fun resetProgressOnly() {
         updateAndSave { data ->
             data.copy(
@@ -253,7 +505,8 @@ class GameRepository(context: Context) {
                 maxComboStreak = 0,
                 gamesPlayed = 0,
                 levelScores = emptyMap(),
-                levelStars = emptyMap()
+                levelStars = emptyMap(),
+                savedGameJson = ""
             )
         }
         prefs.edit()

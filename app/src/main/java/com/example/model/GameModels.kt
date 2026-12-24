@@ -1,27 +1,96 @@
 package com.example.model
 
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
+import com.example.R
 import com.example.ui.theme.*
 import java.util.UUID
 
 enum class GemType(
     val primaryColor: Color,
     val highlightColor: Color,
-    val shadowColor: Color
+    val shadowColor: Color,
+    val label: String = ""
 ) {
-    RUBY(RubyPrimary, RubyHighlight, RubyShadow),
-    SAPPHIRE(SapphirePrimary, SapphireHighlight, SapphireShadow),
-    EMERALD(EmeraldPrimary, EmeraldHighlight, EmeraldShadow),
-    TOPAZ(TopazPrimary, TopazHighlight, TopazShadow),
-    AMETHYST(AmethystPrimary, AmethystHighlight, AmethystShadow),
-    DIAMOND(DiamondPrimary, DiamondHighlight, DiamondShadow),
-    CITRINE(CitrinePrimary, CitrineHighlight, CitrineShadow),
-    OBSTACLE(ObstacleWood, ObstacleWoodBorder, WoodDarkBackground),
-    FROZEN(FrozenIce, FrozenIceBorder, SapphireShadow);
+    RUBY(RubyPrimary, RubyHighlight, RubyShadow, "Rubíes"),
+    SAPPHIRE(SapphirePrimary, SapphireHighlight, SapphireShadow, "Zafiros"),
+    EMERALD(EmeraldPrimary, EmeraldHighlight, EmeraldShadow, "Esmeraldas"),
+    TOPAZ(TopazPrimary, TopazHighlight, TopazShadow, "Topacios"),
+    AMETHYST(AmethystPrimary, AmethystHighlight, AmethystShadow, "Amatistas"),
+    DIAMOND(DiamondPrimary, DiamondHighlight, DiamondShadow, "Diamantes"),
+    CITRINE(CitrinePrimary, CitrineHighlight, CitrineShadow, "Citrinos"),
+    OBSTACLE(ObstacleWood, ObstacleWoodBorder, WoodDarkBackground, "Madera"),
+    FROZEN(FrozenIce, FrozenIceBorder, SapphireShadow, "Hielo");
 
     companion object {
         val playableGems = listOf(RUBY, SAPPHIRE, EMERALD, TOPAZ, AMETHYST, DIAMOND, CITRINE)
     }
+}
+
+enum class PowerUpType(
+    val label: String,
+    val shortLabel: String,
+    val coinCost: Int,
+    val requiresTarget: Boolean,
+    val hint: String,
+    @param:DrawableRes val iconRes: Int
+) {
+    HAMMER("Martillo", "Martillo", 60, true, "Toca 1 bloque u obstáculo para romperlo", R.drawable.img_power_hammer),
+    BOMB("Bomba 3×3", "Bomba", 110, true, "Toca una casilla para explotar un área 3×3", R.drawable.img_power_bomb),
+    ROW_RAY("Rayo Fila", "Rayo", 95, true, "Toca una fila para despejarla completa", R.drawable.img_power_ray),
+    REROLL("Barajar", "Barajar", 45, false, "Reemplaza las 3 piezas actuales", R.drawable.img_power_reroll);
+
+    val description: String get() = hint
+}
+
+enum class BlockStyle(
+    val label: String,
+    val description: String,
+    val coinCost: Int,
+    val starsRequired: Int
+) {
+    CARTOON_GEM("Gema Clásica", "Cubos biselados estilo Blixora", 0, 0),
+    FACETED_CRYSTAL("Cristal Puro", "Facetas en diamante de alto brillo", 180, 0),
+    GOLDEN_RUNE("Runa Dorada", "Marco dorado antiguo y símbolo rúnico", 0, 18),
+    STARLIGHT_CANDY("Estelar", "Brillo pastel con destello central", 320, 0);
+
+    companion object {
+        fun fromNameSafe(raw: String?): BlockStyle =
+            entries.firstOrNull { it.name == raw } ?: CARTOON_GEM
+    }
+}
+
+enum class CharacterSkin(
+    val label: String,
+    val description: String,
+    val tintColor: Color?,
+    val tintAlpha: Float,
+    val auraColor: Color,
+    val coinCost: Int,
+    val starsRequired: Int
+) {
+    CLASSIC("Original", "Atuendo clásico morado y dorado", null, 0f, BlixoraMagentaGlow, 0, 0),
+    CELESTIAL("Celestial", "Aura estelar zafiro y brillo lunar", Color(0xFF56C2FF), 0.24f, Color(0xFF42D6FF), 220, 0),
+    EMERALD_SAGE("Bosque", "Energía esmeralda de los guardianes", Color(0xFF34E89E), 0.22f, Color(0xFF26E6A4), 0, 15),
+    SOLAR_GOLD("Solar", "Resplandor dorado de leyenda", Color(0xFFFFD54F), 0.26f, BlixoraGoldBright, 360, 0),
+    POLAR_FROST("Polar", "Escarcha cristalina boreal", Color(0xFFB3F2FF), 0.24f, Color(0xFF7CE8FF), 0, 40);
+
+    companion object {
+        fun fromNameSafe(raw: String?): CharacterSkin =
+            entries.firstOrNull { it.name == raw } ?: CLASSIC
+    }
+}
+
+enum class RoundOutcome {
+    PLAYING,
+    VICTORY,
+    DEFEAT
+}
+
+enum class LeaderboardSort(val label: String) {
+    CLASSIC("Clásico"),
+    STARS("Estrellas"),
+    LEVEL("Nivel")
 }
 
 enum class DifficultyMode(
@@ -65,7 +134,10 @@ enum class BoardTheme(
     val moonPosY: Float,
     val progressStart: Color,
     val progressMid: Color,
-    val progressEnd: Color
+    val progressEnd: Color,
+    val musicPitch: Float = 1.0f,
+    val coinCost: Int = 0,
+    val description: String = ""
 ) {
     MAGIC_CASTLE(
         label = "Castillo",
@@ -89,7 +161,10 @@ enum class BoardTheme(
         moonPosY = 0.115f,
         progressStart = Color(0xFFB33CFF),
         progressMid = Color(0xFFFFC116),
-        progressEnd = Color(0xFFFFF394)
+        progressEnd = Color(0xFFFFF394),
+        musicPitch = 1.00f,
+        coinCost = 0,
+        description = "Reino púrpura bajo la luna dorada"
     ),
     ENCHANTED_FOREST(
         label = "Bosque",
@@ -113,7 +188,10 @@ enum class BoardTheme(
         moonPosY = 0.095f,
         progressStart = Color(0xFF10B981),
         progressMid = Color(0xFF6EF7C8),
-        progressEnd = Color(0xFFFFF099)
+        progressEnd = Color(0xFFFFF099),
+        musicPitch = 0.96f,
+        coinCost = 180,
+        description = "Arboleda esmeralda con luciérnagas"
     ),
     CRYSTAL_CAVERN(
         label = "Cristales",
@@ -137,7 +215,10 @@ enum class BoardTheme(
         moonPosY = 0.11f,
         progressStart = Color(0xFF0EA5E9),
         progressMid = Color(0xFF67E8F9),
-        progressEnd = Color(0xFFFFFFFF)
+        progressEnd = Color(0xFFFFFFFF),
+        musicPitch = 1.05f,
+        coinCost = 240,
+        description = "Palacio de hielo con nieve brillante"
     ),
     VOLCANO_FORGE(
         label = "Volcán",
@@ -161,7 +242,10 @@ enum class BoardTheme(
         moonPosY = 0.11f,
         progressStart = Color(0xFFE11D48),
         progressMid = Color(0xFFFF8C24),
-        progressEnd = Color(0xFFFFEE88)
+        progressEnd = Color(0xFFFFEE88),
+        musicPitch = 0.92f,
+        coinCost = 380,
+        description = "Forja ardiente con chispas y lava"
     ),
     GOLDEN_DESERT(
         label = "Desierto",
@@ -185,7 +269,10 @@ enum class BoardTheme(
         moonPosY = 0.11f,
         progressStart = Color(0xFF14B8A6),
         progressMid = Color(0xFFFFB72B),
-        progressEnd = Color(0xFFFFF1A8)
+        progressEnd = Color(0xFFFFF1A8),
+        musicPitch = 1.02f,
+        coinCost = 300,
+        description = "Dunas doradas y oasis turquesa"
     ),
     SKY_CITADEL(
         label = "Nubes",
@@ -209,7 +296,10 @@ enum class BoardTheme(
         moonPosY = 0.095f,
         progressStart = Color(0xFF67E8F9),
         progressMid = Color(0xFFF472B6),
-        progressEnd = Color(0xFFFFF4B8)
+        progressEnd = Color(0xFFFFF4B8),
+        musicPitch = 1.08f,
+        coinCost = 460,
+        description = "Ciudadela celestial sobre las nubes"
     );
 
     companion object {
@@ -241,7 +331,9 @@ data class ChapterInfo(
     val name: String,
     val startLevel: Int,
     val endLevel: Int,
-    val badgeColor: Color
+    val badgeColor: Color,
+    val realmTheme: BoardTheme = BoardTheme.MAGIC_CASTLE,
+    val tagline: String = ""
 )
 
 data class BlockPiece(
@@ -259,12 +351,16 @@ data class BoardCell(
     val gemType: GemType? = null,
     val isObstacle: Boolean = false,
     val isTargetGoal: Boolean = false,
-    val isClearing: Boolean = false
+    val isClearing: Boolean = false,
+    val iceLayers: Int = 0,
+    val hasCoin: Boolean = false,
+    val bombCountdown: Int? = null
 )
 
 sealed class GameMode {
     object Classic : GameMode()
     data class Adventure(val levelId: Int) : GameMode()
+    data class DailyChallenge(val epochDay: Long) : GameMode()
 }
 
 data class LevelConfig(
@@ -281,7 +377,21 @@ data class LevelConfig(
     val star2Score: Int,
     val star3Score: Int,
     val chapter: Int = 1,
-    val difficultyLabel: String = "Fácil"
+    val difficultyLabel: String = "Fácil",
+    val gemGoal: Pair<GemType, Int>? = null,
+    val doubleIceCoords: List<Pair<Int, Int>> = emptyList(),
+    val coinCoords: List<Pair<Int, Int>> = emptyList(),
+    val bombCoords: List<Triple<Int, Int, Int>> = emptyList(),
+    val isDailyChallenge: Boolean = false,
+    val dailyRealm: BoardTheme? = null
+)
+
+data class MissionDef(
+    val id: String,
+    val title: String,
+    val description: String,
+    val target: Int,
+    val coinReward: Int
 )
 
 data class ComboFeedback(
@@ -301,6 +411,18 @@ data class Particle(
     val color: Color,
     val size: Float,
     val alpha: Float = 1f
+)
+
+data class PowerUpAnimEvent(
+    val id: Long = System.nanoTime(),
+    val type: PowerUpType,
+    val targetRow: Int,
+    val targetCol: Int,
+    val affectedCoords: List<Pair<Int, Int>> = emptyList(),
+    val boardRows: Int = 8,
+    val boardCols: Int = 8,
+    val impactMs: Long = 450L,
+    val durationMs: Long = 1000L
 )
 
 enum class Screen {

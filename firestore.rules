@@ -160,5 +160,55 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() && isValidId(entryId) && request.auth.uid == entryId;
     }
+
+    // One-time / limited-use Gift Codes keyed strictly by SHA-256 hex digest.
+    // Plaintext codes are NEVER stored in the app; listing, creation, and deletion are blocked from clients.
+    function isValidCodeHash(h) {
+      return h is string && h.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidGiftCodeRedemptionUpdate(codeHash) {
+      return isSignedIn() &&
+             isValidCodeHash(codeHash) &&
+             existing().active == true &&
+             existing().usedCount is int &&
+             existing().maxUses is int &&
+             existing().usedCount < existing().maxUses &&
+             incoming().usedCount is int &&
+             incoming().usedCount == existing().usedCount + 1 &&
+             incoming().active is bool &&
+             incoming().active == (incoming().usedCount < existing().maxUses) &&
+             incoming().lastRedeemedBy is string &&
+             incoming().lastRedeemedBy == request.auth.uid &&
+             incoming().lastRedeemedAt is timestamp &&
+             incoming().lastRedeemedAt <= request.time &&
+             incoming().diff(existing()).affectedKeys().hasOnly([
+               'usedCount', 'active', 'lastRedeemedBy', 'lastRedeemedAt'
+             ]);
+    }
+
+    match /giftCodes/{codeHash} {
+      allow get: if isSignedIn() && isValidCodeHash(codeHash);
+      allow list: if false;
+      allow create: if false;
+      allow update: if isValidGiftCodeRedemptionUpdate(codeHash);
+      allow delete: if false;
+
+      match /redemptions/{userId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidCodeHash(codeHash) && request.auth.uid == userId;
+        allow list: if false;
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidCodeHash(codeHash) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'codeHash', 'redeemedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'codeHash', 'redeemedAt']) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().codeHash == codeHash &&
+                         incoming().redeemedAt is timestamp &&
+                         incoming().redeemedAt <= request.time;
+        allow update, delete: if false;
+      }
+    }
   }
 }

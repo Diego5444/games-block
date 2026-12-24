@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -44,9 +45,12 @@ import com.example.engine.AdventureLevels
 import com.example.model.CloudSyncStatus
 import com.example.model.DifficultyMode
 import com.example.model.LeaderboardEntryDoc
+import com.example.model.LeaderboardSort
 import com.example.model.RecordsUiState
 import com.example.ui.GameUiState
-import com.example.ui.components.AnimatedGemBackdrop
+import com.example.ui.components.BlixoraMagicIconButton
+import com.example.ui.components.BlixoraStarIcon
+import com.example.ui.components.RealmBackdrop
 import com.example.ui.theme.*
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -59,8 +63,10 @@ fun RecordsScreen(
     state: GameUiState,
     onSyncNow: () -> Unit,
     onRerollAlias: () -> Unit,
+    onSelectSort: (LeaderboardSort) -> Unit = {},
     onAuthChanged: (String?) -> Unit,
     onDetachListenersBeforeSignOut: () -> Unit,
+    onDeleteCloudData: (((Boolean, String) -> Unit) -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -70,7 +76,10 @@ fun RecordsScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     var isSigningIn by remember { mutableStateOf(false) }
+    var isDeletingCloudData by remember { mutableStateOf(false) }
+    var showDeleteCloudConfirm by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var cloudNotice by remember { mutableStateOf<String?>(null) }
     var listVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { listVisible = true }
@@ -109,17 +118,16 @@ fun RecordsScreen(
             .background(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        WoodDarkBackground,
-                        WoodDarkSurface,
-                        WoodBoardInner,
-                        WoodDarkBackground
+                        state.boardTheme.panelBottom,
+                        BlixoraNightDeep,
+                        state.boardTheme.panelBottom
                     )
                 )
             )
     ) {
-        AnimatedGemBackdrop(
-            animationLevel = state.animationLevel,
-            intensity = 0.8f
+        RealmBackdrop(
+            boardTheme = state.boardTheme,
+            animationLevel = state.animationLevel
         )
 
         LazyColumn(
@@ -137,20 +145,13 @@ fun RecordsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(
+                    BlixoraMagicIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Volver",
                         onClick = onBack,
-                        modifier = Modifier
-                            .testTag("records_back_button")
-                            .clip(CircleShape)
-                            .background(WoodDarkSurface)
-                            .border(1.5.dp, WoodGoldBorder, CircleShape)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Volver",
-                            tint = WoodGoldAccent
-                        )
-                    }
+                        animationLevel = state.animationLevel,
+                        modifier = Modifier.testTag("records_back_button")
+                    )
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -159,7 +160,7 @@ fun RecordsScreen(
                         Icon(
                             imageVector = Icons.Default.EmojiEvents,
                             contentDescription = null,
-                            tint = WoodGoldAccent,
+                            tint = BlixoraGoldBright,
                             modifier = Modifier
                                 .size(24.dp)
                                 .scale(crownScale)
@@ -168,26 +169,20 @@ fun RecordsScreen(
                             text = "SALÓN DE RÉCORDS",
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Black,
-                            color = WoodGoldAccent,
+                            color = BlixoraGoldBright,
                             letterSpacing = 1.sp
                         )
                     }
 
                     if (state.isSignedIn) {
-                        IconButton(
+                        BlixoraMagicIconButton(
+                            icon = Icons.Default.CloudSync,
+                            contentDescription = "Sincronizar ahora",
+                            iconTint = EmeraldHighlight,
                             onClick = onSyncNow,
-                            modifier = Modifier
-                                .testTag("records_sync_button")
-                                .clip(CircleShape)
-                                .background(WoodDarkSurface)
-                                .border(1.5.dp, WoodGoldBorder.copy(alpha = 0.7f), CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CloudSync,
-                                contentDescription = "Sincronizar ahora",
-                                tint = EmeraldHighlight
-                            )
-                        }
+                            animationLevel = state.animationLevel,
+                            modifier = Modifier.testTag("records_sync_button")
+                        )
                     } else {
                         Spacer(modifier = Modifier.size(48.dp))
                     }
@@ -204,12 +199,12 @@ fun RecordsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(175.dp)
-                            .shadow(14.dp, RoundedCornerShape(20.dp), spotColor = WoodGoldAccent)
+                            .shadow(14.dp, RoundedCornerShape(20.dp), spotColor = BlixoraGoldBright)
                             .clip(RoundedCornerShape(20.dp))
-                            .border(2.dp, WoodGoldBorder.copy(alpha = glowAlpha), RoundedCornerShape(20.dp))
+                            .border(2.dp, BlixoraGoldBorder.copy(alpha = glowAlpha), RoundedCornerShape(20.dp))
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.img_records_trophy_banner_1797739972736),
+                            painter = painterResource(id = R.drawable.banner_blixora_records),
                             contentDescription = "Trofeo campeón de Blixora",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -221,8 +216,8 @@ fun RecordsScreen(
                                     Brush.verticalGradient(
                                         colors = listOf(
                                             Color.Transparent,
-                                            WoodDarkBackground.copy(alpha = 0.45f),
-                                            WoodDarkBackground.copy(alpha = 0.92f)
+                                            BlixoraNightDeep.copy(alpha = 0.45f),
+                                            BlixoraNightDeep.copy(alpha = 0.92f)
                                         )
                                     )
                                 )
@@ -236,18 +231,18 @@ fun RecordsScreen(
                                 text = state.playerAlias,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Black,
-                                color = WoodGoldAccent
+                                color = BlixoraGoldBright
                             )
                             Text(
                                 text = "Clásico: ${state.classicHighScore} pts · Aventura: ${state.totalAdventureScore} pts",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = WoodTextPrimary
+                                color = Color.White.copy(alpha = 0.92f)
                             )
                             Text(
                                 text = "Nivel ${state.unlockedLevel}/${AdventureLevels.TOTAL_LEVELS} · ${state.totalStars} estrellas",
                                 fontSize = 11.sp,
-                                color = WoodTextSecondary
+                                color = Color.White.copy(alpha = 0.72f)
                             )
                         }
                     }
@@ -264,9 +259,12 @@ fun RecordsScreen(
                 CloudSyncCard(
                     state = state,
                     isSigningIn = isSigningIn,
+                    isDeletingCloudData = isDeletingCloudData,
                     authError = authError,
+                    cloudNotice = cloudNotice,
                     onSignInClick = {
                         authError = null
+                        cloudNotice = null
                         isSigningIn = true
                         onGoogleSignInClicked(
                             context = context,
@@ -274,7 +272,8 @@ fun RecordsScreen(
                             scope = scope,
                             onAuthSuccess = {
                                 isSigningIn = false
-                                onAuthChanged(Firebase.auth.currentUser?.uid)
+                                val uid = try { Firebase.auth.currentUser?.uid } catch (_: Exception) { null }
+                                onAuthChanged(uid)
                             },
                             onAuthError = { msg ->
                                 isSigningIn = false
@@ -287,13 +286,17 @@ fun RecordsScreen(
                     },
                     onSyncNow = onSyncNow,
                     onSignOut = {
+                        cloudNotice = null
                         onDetachListenersBeforeSignOut()
                         performSignOut(
                             credentialManager = credentialManager,
                             scope = scope,
                             onSignOutComplete = { onAuthChanged(null) }
                         )
-                    }
+                    },
+                    onRequestDeleteCloudData = if (onDeleteCloudData != null) {
+                        { showDeleteCloudConfirm = true }
+                    } else null
                 )
             }
 
@@ -309,11 +312,11 @@ fun RecordsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(color = WoodGoldAccent)
+                                    CircularProgressIndicator(color = BlixoraGoldBright)
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Text(
                                         text = "Cargando ranking global...",
-                                        color = WoodTextSecondary,
+                                        color = Color.White.copy(alpha = 0.72f),
                                         fontSize = 13.sp
                                     )
                                 }
@@ -342,7 +345,7 @@ fun RecordsScreen(
                                     )
                                     Text(
                                         text = records.message,
-                                        color = WoodTextPrimary,
+                                        color = Color.White.copy(alpha = 0.92f),
                                         fontSize = 13.sp
                                     )
                                 }
@@ -358,8 +361,8 @@ fun RecordsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(WoodDarkSurface)
-                                        .border(1.5.dp, WoodBoardBorder, RoundedCornerShape(16.dp))
+                                        .background(BlixoraPlumDark.copy(alpha = 0.92f))
+                                        .border(1.5.dp, BlixoraPurpleBorder.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                                         .padding(20.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -367,7 +370,7 @@ fun RecordsScreen(
                                         Icon(
                                             Icons.Default.EmojiEvents,
                                             contentDescription = null,
-                                            tint = WoodGoldAccent.copy(alpha = 0.7f),
+                                            tint = BlixoraGoldBright.copy(alpha = 0.8f),
                                             modifier = Modifier.size(40.dp)
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
@@ -380,7 +383,7 @@ fun RecordsScreen(
                                         )
                                         Text(
                                             text = "Pulsa Sincronizar o juega una partida para subir tu récord anónimo.",
-                                            color = WoodTextSecondary,
+                                            color = Color.White.copy(alpha = 0.72f),
                                             fontSize = 12.sp,
                                             textAlign = TextAlign.Center
                                         )
@@ -388,27 +391,68 @@ fun RecordsScreen(
                                 }
                             }
                         } else {
+                            val sortedEntries = when (state.leaderboardSort) {
+                                LeaderboardSort.CLASSIC -> entries.sortedByDescending { it.classicHighScore }
+                                LeaderboardSort.STARS -> entries.sortedByDescending { it.totalStars }
+                                LeaderboardSort.LEVEL -> entries.sortedByDescending { it.unlockedLevel }
+                            }
+
                             // Animated Podium for Top 3
                             item {
                                 TopThreePodium(
-                                    entries = entries.take(3),
+                                    entries = sortedEntries.take(3),
+                                    sort = state.leaderboardSort,
                                     crownScale = crownScale,
                                     currentUid = currentUid
                                 )
                             }
 
+                            // 3-tab Leaderboard Category Switch
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    LeaderboardSort.entries.forEach { sort ->
+                                        val selected = state.leaderboardSort == sort
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("leaderboard_tab_${sort.name.lowercase()}")
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(if (selected) BlixoraGoldMain else BlixoraPlumDark.copy(alpha = 0.88f))
+                                                .border(
+                                                    1.5.dp,
+                                                    if (selected) BlixoraGoldHighlight else BlixoraPurpleBorder.copy(alpha = 0.55f),
+                                                    RoundedCornerShape(14.dp)
+                                                )
+                                                .clickable { onSelectSort(sort) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = sort.label,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (selected) BlixoraDarkText else Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             item {
                                 Text(
-                                    text = "CLASIFICACIÓN GLOBAL",
-                                    fontSize = 13.sp,
+                                    text = "CLASIFICACIÓN GLOBAL · ${state.leaderboardSort.label.uppercase()}",
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = WoodGoldAccent,
+                                    color = BlixoraGoldBright,
                                     letterSpacing = 1.sp,
-                                    modifier = Modifier.padding(top = 6.dp)
+                                    modifier = Modifier.padding(top = 4.dp)
                                 )
                             }
 
-                            itemsIndexed(entries, key = { _, e -> e.id.ifBlank { e.userId } }) { index, entry ->
+                            itemsIndexed(sortedEntries, key = { _, e -> e.id.ifBlank { e.userId } }) { index, entry ->
                                 val isMe = currentUid != null && entry.userId == currentUid
                                 AnimatedVisibility(
                                     visible = listVisible,
@@ -418,6 +462,7 @@ fun RecordsScreen(
                                     LeaderboardRow(
                                         rank = index + 1,
                                         entry = entry,
+                                        sort = state.leaderboardSort,
                                         isCurrentUser = isMe
                                     )
                                 }
@@ -430,6 +475,60 @@ fun RecordsScreen(
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }
+
+    if (showDeleteCloudConfirm && onDeleteCloudData != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isDeletingCloudData) showDeleteCloudConfirm = false },
+            containerColor = BlixoraPlumDark,
+            title = {
+                Text(
+                    text = "¿Eliminar datos en la nube?",
+                    color = RubyHighlight,
+                    fontWeight = FontWeight.Black
+                )
+            },
+            text = {
+                Text(
+                    text = "Se eliminarán permanentemente tu respaldo de progreso, tus registros por nivel, tu entrada en el ranking global y se cerrará tu sesión. Tu progreso local también se reiniciará.",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteCloudConfirm = false
+                        isDeletingCloudData = true
+                        cloudNotice = null
+                        onDeleteCloudData { _, message ->
+                            performSignOut(
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onSignOutComplete = {
+                                    isDeletingCloudData = false
+                                    cloudNotice = message
+                                    onAuthChanged(null)
+                                }
+                            )
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = RubyPrimary),
+                    modifier = Modifier.testTag("confirm_delete_cloud_data_button")
+                ) {
+                    Text("Eliminar todo", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteCloudConfirm = false },
+                    enabled = !isDeletingCloudData
+                ) {
+                    Text("Cancelar", color = Color.White.copy(alpha = 0.72f))
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -440,10 +539,14 @@ private fun PersonalStatsCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(8.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(WoodPlaque)
-            .border(1.5.dp, WoodGoldBorder.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+            .shadow(10.dp, RoundedCornerShape(18.dp), spotColor = BlixoraVioletAura.copy(alpha = 0.4f))
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(BlixoraPlumCard.copy(alpha = 0.93f), BlixoraPlumDark.copy(alpha = 0.95f))
+                )
+            )
+            .border(1.5.dp, BlixoraGoldBorder.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
             .padding(14.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -459,14 +562,14 @@ private fun PersonalStatsCard(
                     Icon(
                         Icons.Default.Badge,
                         contentDescription = null,
-                        tint = WoodGoldAccent,
+                        tint = BlixoraGoldBright,
                         modifier = Modifier.size(20.dp)
                     )
                     Column {
                         Text(
                             text = "Tu Identidad Anónima",
                             fontSize = 11.sp,
-                            color = WoodTextSecondary
+                            color = Color.White.copy(alpha = 0.72f)
                         )
                         Text(
                             text = state.playerAlias,
@@ -480,16 +583,17 @@ private fun PersonalStatsCard(
                     onClick = onRerollAlias,
                     modifier = Modifier.testTag("reroll_alias_button"),
                     shape = RoundedCornerShape(10.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.2.dp, BlixoraGoldBorder.copy(alpha = 0.75f)),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Icon(
                         Icons.Default.Casino,
                         contentDescription = "Cambiar alias",
-                        tint = WoodGoldAccent,
+                        tint = BlixoraGoldBright,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Nuevo ID", color = WoodGoldAccent, fontSize = 12.sp)
+                    Text("Nuevo ID", color = BlixoraGoldBright, fontSize = 12.sp)
                 }
             }
 
@@ -497,7 +601,7 @@ private fun PersonalStatsCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                StatChip("Récord Clásico", "${state.classicHighScore}", WoodGoldAccent, Modifier.weight(1f))
+                StatChip("Récord Clásico", "${state.classicHighScore}", BlixoraGoldBright, Modifier.weight(1f))
                 StatChip("Total Aventura", "${state.totalAdventureScore}", SapphireHighlight, Modifier.weight(1f))
             }
 
@@ -507,14 +611,14 @@ private fun PersonalStatsCard(
             ) {
                 StatChip("Líneas", state.totalLinesCleared.toString(), SapphireHighlight, Modifier.weight(1f))
                 StatChip("Combo Máx", "x${state.maxComboStreak.coerceAtLeast(1)}", TopazHighlight, Modifier.weight(1f))
-                StatChip("Estrellas", "${state.totalStars}/${AdventureLevels.MAX_TOTAL_STARS}", WoodGoldAccent, Modifier.weight(1f))
+                StatChip("Estrellas", "${state.totalStars}/${AdventureLevels.MAX_TOTAL_STARS}", BlixoraGoldBright, Modifier.weight(1f))
                 StatChip("Partidas", state.gamesPlayed.toString(), EmeraldHighlight, Modifier.weight(1f))
             }
 
             Text(
-                text = "El podio global se ordena por tu Récord Clásico. Cada nivel de Aventura suma a tu Total y estrellas.",
+                text = "Cambia de pestaña arriba para ordenar el podio por Clásico, Estrellas o Nivel.",
                 fontSize = 11.sp,
-                color = WoodTextSecondary,
+                color = Color.White.copy(alpha = 0.72f),
                 lineHeight = 15.sp
             )
         }
@@ -526,8 +630,8 @@ private fun StatChip(label: String, value: String, color: Color, modifier: Modif
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(WoodDarkBackground)
-            .border(1.dp, WoodBoardBorder, RoundedCornerShape(10.dp))
+            .background(BlixoraNightDeep.copy(alpha = 0.8f))
+            .border(1.dp, BlixoraPurpleBorder.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
             .padding(vertical = 8.dp, horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -542,7 +646,7 @@ private fun StatChip(label: String, value: String, color: Color, modifier: Modif
             Text(
                 text = label,
                 fontSize = 10.sp,
-                color = WoodTextSecondary,
+                color = Color.White.copy(alpha = 0.72f),
                 maxLines = 1
             )
         }
@@ -553,20 +657,27 @@ private fun StatChip(label: String, value: String, color: Color, modifier: Modif
 private fun CloudSyncCard(
     state: GameUiState,
     isSigningIn: Boolean,
+    isDeletingCloudData: Boolean,
     authError: String?,
+    cloudNotice: String?,
     onSignInClick: () -> Unit,
     onSyncNow: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onRequestDeleteCloudData: (() -> Unit)?
 ) {
     val formatter = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(8.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(WoodDarkSurface)
-            .border(1.5.dp, WoodBoardBorder, RoundedCornerShape(16.dp))
+            .shadow(10.dp, RoundedCornerShape(18.dp), spotColor = BlixoraVioletAura.copy(alpha = 0.4f))
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(BlixoraPlumCard.copy(alpha = 0.92f), BlixoraPlumDark.copy(alpha = 0.95f))
+                )
+            )
+            .border(1.5.dp, BlixoraPurpleBorder.copy(alpha = 0.52f), RoundedCornerShape(18.dp))
             .padding(14.dp)
     ) {
         if (!state.isSignedIn) {
@@ -578,7 +689,7 @@ private fun CloudSyncCard(
                     Icon(
                         Icons.Default.CloudUpload,
                         contentDescription = null,
-                        tint = WoodGoldAccent
+                        tint = BlixoraGoldBright
                     )
                     Text(
                         text = "Ranking Global en la Nube",
@@ -590,9 +701,16 @@ private fun CloudSyncCard(
                 Text(
                     text = "Tus niveles y récords se guardan automáticamente. Inicia sesión con Google para respaldarlos en la nube y competir usando únicamente tu alias anónimo (${state.playerAlias}).",
                     fontSize = 12.sp,
-                    color = WoodTextSecondary,
+                    color = Color.White.copy(alpha = 0.72f),
                     lineHeight = 16.sp
                 )
+                if (cloudNotice != null) {
+                    Text(
+                        text = cloudNotice,
+                        fontSize = 12.sp,
+                        color = EmeraldHighlight
+                    )
+                }
                 if (authError != null) {
                     Text(
                         text = authError,
@@ -607,26 +725,26 @@ private fun CloudSyncCard(
                         .testTag("google_sign_in_button")
                         .fillMaxWidth()
                         .height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = WoodGoldAccent),
+                    colors = ButtonDefaults.buttonColors(containerColor = BlixoraGoldBright),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     if (isSigningIn) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = WoodDarkSurface,
+                            color = BlixoraDarkText,
                             strokeWidth = 2.dp
                         )
                     } else {
                         Icon(
                             Icons.Default.Login,
                             contentDescription = null,
-                            tint = WoodDarkSurface,
+                            tint = BlixoraDarkText,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Conectar con Google",
-                            color = WoodDarkSurface,
+                            color = BlixoraDarkText,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -644,14 +762,14 @@ private fun CloudSyncCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val (icon, tint, label) = when (val status = state.cloudSyncStatus) {
-                            is CloudSyncStatus.Syncing -> Triple(Icons.Default.CloudSync, WoodGoldAccent, "Sincronizando con Firestore...")
+                            is CloudSyncStatus.Syncing -> Triple(Icons.Default.CloudSync, BlixoraGoldBright, "Sincronizando con Firestore...")
                             is CloudSyncStatus.Synced -> Triple(
                                 Icons.Default.CloudDone,
                                 EmeraldHighlight,
                                 "Sincronizado (${formatter.format(Date(status.lastSyncEpochMs))})"
                             )
                             is CloudSyncStatus.Error -> Triple(Icons.Default.CloudOff, RubyHighlight, "Error: ${status.message}")
-                            CloudSyncStatus.SignedOut -> Triple(Icons.Default.CloudOff, WoodTextSecondary, "Sin conexión")
+                            CloudSyncStatus.SignedOut -> Triple(Icons.Default.CloudOff, Color.White.copy(alpha = 0.72f), "Sin conexión")
                         }
                         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
                         Text(
@@ -675,23 +793,60 @@ private fun CloudSyncCard(
                             .testTag("sync_now_button")
                             .weight(1f)
                             .height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = WoodGoldAccent),
+                        colors = ButtonDefaults.buttonColors(containerColor = BlixoraGoldBright),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(Icons.Default.CloudUpload, contentDescription = null, tint = WoodDarkSurface, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.CloudUpload, contentDescription = null, tint = BlixoraDarkText, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sincronizar", color = WoodDarkSurface, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Sincronizar", color = BlixoraDarkText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                     OutlinedButton(
                         onClick = onSignOut,
+                        enabled = !isDeletingCloudData,
                         modifier = Modifier
                             .testTag("sign_out_button")
                             .height(48.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.2.dp, BlixoraPurpleBorder.copy(alpha = 0.6f))
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar sesión", tint = WoodTextSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar sesión", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Salir", color = WoodTextSecondary, fontSize = 13.sp)
+                        Text("Salir", color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp)
+                    }
+                }
+
+                if (onRequestDeleteCloudData != null) {
+                    OutlinedButton(
+                        onClick = onRequestDeleteCloudData,
+                        enabled = !isDeletingCloudData,
+                        modifier = Modifier
+                            .testTag("delete_cloud_data_button")
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.2.dp, RubyPrimary.copy(alpha = 0.7f))
+                    ) {
+                        if (isDeletingCloudData) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = RubyHighlight,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.DeleteForever,
+                                contentDescription = null,
+                                tint = RubyHighlight,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Eliminar datos en la nube",
+                                color = RubyHighlight,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -702,6 +857,7 @@ private fun CloudSyncCard(
 @Composable
 private fun TopThreePodium(
     entries: List<LeaderboardEntryDoc>,
+    sort: LeaderboardSort,
     crownScale: Float,
     currentUid: String?
 ) {
@@ -719,6 +875,7 @@ private fun TopThreePodium(
         PodiumColumn(
             rank = 2,
             entry = second,
+            sort = sort,
             height = 104.dp,
             accent = Color(0xFFCFD8DC),
             isMe = second != null && currentUid != null && second.userId == currentUid,
@@ -728,8 +885,9 @@ private fun TopThreePodium(
         PodiumColumn(
             rank = 1,
             entry = first,
+            sort = sort,
             height = 130.dp,
-            accent = WoodGoldAccent,
+            accent = BlixoraGoldBright,
             isMe = first != null && currentUid != null && first.userId == currentUid,
             crownScale = crownScale,
             modifier = Modifier.weight(1.12f)
@@ -737,6 +895,7 @@ private fun TopThreePodium(
         PodiumColumn(
             rank = 3,
             entry = third,
+            sort = sort,
             height = 92.dp,
             accent = Color(0xFFD7A86E),
             isMe = third != null && currentUid != null && third.userId == currentUid,
@@ -750,6 +909,7 @@ private fun TopThreePodium(
 private fun PodiumColumn(
     rank: Int,
     entry: LeaderboardEntryDoc?,
+    sort: LeaderboardSort,
     height: Dp,
     accent: Color,
     isMe: Boolean,
@@ -773,7 +933,7 @@ private fun PodiumColumn(
                 text = entry.playerAlias,
                 fontSize = 11.sp,
                 fontWeight = if (isMe) FontWeight.Black else FontWeight.SemiBold,
-                color = if (isMe) WoodGoldAccent else Color.White,
+                color = if (isMe) BlixoraGoldBright else Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
@@ -788,7 +948,7 @@ private fun PodiumColumn(
                 .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(accent.copy(alpha = 0.35f), WoodPlaque, WoodDarkBackground)
+                        colors = listOf(accent.copy(alpha = 0.35f), BlixoraPlumCard, BlixoraNightDeep)
                     )
                 )
                 .border(
@@ -806,19 +966,46 @@ private fun PodiumColumn(
                     color = accent
                 )
                 if (entry != null) {
-                    Text(
-                        text = "${entry.classicHighScore}",
-                        fontSize = if (rank == 1) 15.sp else 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "Nvl ${entry.unlockedLevel}",
-                        fontSize = 10.sp,
-                        color = WoodTextSecondary
-                    )
+                    val primaryText = when (sort) {
+                        LeaderboardSort.CLASSIC -> "${entry.classicHighScore}"
+                        LeaderboardSort.STARS -> "${entry.totalStars}"
+                        LeaderboardSort.LEVEL -> "Nvl ${entry.unlockedLevel}"
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        if (sort == LeaderboardSort.STARS) {
+                            BlixoraStarIcon(size = if (rank == 1) 15.dp else 13.dp)
+                        }
+                        Text(
+                            text = primaryText,
+                            fontSize = if (rank == 1) 15.sp else 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        if (sort == LeaderboardSort.LEVEL) {
+                            BlixoraStarIcon(size = 10.dp)
+                            Text(
+                                text = "${entry.totalStars}",
+                                fontSize = 10.sp,
+                                color = Color.White.copy(alpha = 0.72f)
+                            )
+                        } else {
+                            Text(
+                                text = if (sort == LeaderboardSort.CLASSIC) "Nvl ${entry.unlockedLevel}" else "${entry.classicHighScore} pts",
+                                fontSize = 10.sp,
+                                color = Color.White.copy(alpha = 0.72f)
+                            )
+                        }
+                    }
                 } else {
-                    Text(text = "—", color = WoodTextSecondary)
+                    Text(text = "—", color = Color.White.copy(alpha = 0.65f))
                 }
             }
         }
@@ -829,14 +1016,21 @@ private fun PodiumColumn(
 private fun LeaderboardRow(
     rank: Int,
     entry: LeaderboardEntryDoc,
+    sort: LeaderboardSort,
     isCurrentUser: Boolean
 ) {
     val diff = DifficultyMode.fromNameSafe(entry.difficulty)
     val badgeColor = when (rank) {
-        1 -> WoodGoldAccent
+        1 -> BlixoraGoldBright
         2 -> Color(0xFFCFD8DC)
         3 -> Color(0xFFD7A86E)
-        else -> WoodTextSecondary
+        else -> Color.White.copy(alpha = 0.72f)
+    }
+
+    val (metricValue, metricLabel) = when (sort) {
+        LeaderboardSort.CLASSIC -> entry.classicHighScore.toString() to "PTS"
+        LeaderboardSort.STARS -> "${entry.totalStars}" to "ESTRELLAS"
+        LeaderboardSort.LEVEL -> "${entry.unlockedLevel}" to "NIVEL"
     }
 
     Row(
@@ -844,10 +1038,10 @@ private fun LeaderboardRow(
             .fillMaxWidth()
             .shadow(if (isCurrentUser) 8.dp else 3.dp, RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .background(if (isCurrentUser) WoodPlaque else WoodDarkSurface)
+            .background(if (isCurrentUser) BlixoraPlumCard else BlixoraPlumDark.copy(alpha = 0.9f))
             .border(
                 width = if (isCurrentUser) 2.dp else 1.dp,
-                color = if (isCurrentUser) WoodGoldAccent else WoodBoardBorder,
+                color = if (isCurrentUser) BlixoraGoldBright else BlixoraPurpleBorder.copy(alpha = 0.42f),
                 shape = RoundedCornerShape(14.dp)
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -879,31 +1073,43 @@ private fun LeaderboardRow(
                     text = entry.playerAlias + if (isCurrentUser) " (Tú)" else "",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isCurrentUser) WoodGoldAccent else Color.White,
+                    color = if (isCurrentUser) BlixoraGoldBright else Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = "Nvl ${entry.unlockedLevel} · ★ ${entry.totalStars} · Combo x${entry.maxComboStreak.coerceAtLeast(1)} · ${diff.shortLabel}",
-                fontSize = 11.sp,
-                color = WoodTextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = "Nvl ${entry.unlockedLevel} ·",
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1
+                )
+                BlixoraStarIcon(size = 11.dp)
+                Text(
+                    text = "${entry.totalStars} · Combo x${entry.maxComboStreak.coerceAtLeast(1)} · ${diff.shortLabel}",
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = entry.classicHighScore.toString(),
+                text = metricValue,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Black,
-                color = WoodGoldAccent
+                color = BlixoraGoldBright
             )
             Text(
-                text = "PTS",
+                text = metricLabel,
                 fontSize = 9.sp,
-                color = WoodTextSecondary
+                color = Color.White.copy(alpha = 0.68f)
             )
         }
     }

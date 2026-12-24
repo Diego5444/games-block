@@ -270,4 +270,41 @@ class CloudLeaderboardRepository(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    /**
+     * Permanently deletes the authenticated user's cloud backup, per-level records,
+     * and anonymized leaderboard entry to comply with Google Play account/data deletion policies.
+     */
+    suspend fun deleteAllUserCloudData(): Result<Unit> {
+        var activePath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val userDocRef = db.collection("users").document(uid)
+            val levelRecordsCol = userDocRef.collection("levelRecords")
+
+            // 1. Delete subcollection records first
+            activePath = levelRecordsCol.path
+            val levelDocs = levelRecordsCol.get().await()
+            for (doc in levelDocs.documents) {
+                activePath = doc.reference.path
+                doc.reference.delete().await()
+            }
+
+            // 2. Delete private profile document
+            activePath = userDocRef.path
+            userDocRef.delete().await()
+
+            // 3. Delete anonymized leaderboard entry
+            val leaderRef = db.collection("leaderboard").document(uid)
+            activePath = leaderRef.path
+            leaderRef.delete().await()
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, activePath)
+            Result.failure(e)
+        }
+    }
 }

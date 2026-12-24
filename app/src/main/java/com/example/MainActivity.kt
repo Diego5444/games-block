@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -22,13 +23,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.attemptAutoSignIn
 import com.example.model.Screen
-import com.example.ui.BlockBlastViewModel
+import com.example.ui.BlixoraViewModel
+import com.example.ui.components.GiftCodeCelebrationModal
 import com.example.ui.screens.GamePlayScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LevelSelectScreen
 import com.example.ui.screens.RecordsScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.theme.BlockBlastTheme
+import com.example.ui.theme.BlixoraTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -38,9 +40,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            BlockBlastTheme {
+            BlixoraTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    BlockBlastApp()
+                    BlixoraApp()
                 }
             }
         }
@@ -48,8 +50,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun BlockBlastApp(
-    viewModel: BlockBlastViewModel = viewModel()
+fun BlixoraApp(
+    viewModel: BlixoraViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -107,6 +109,7 @@ fun BlockBlastApp(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     when (state.currentScreen) {
         Screen.HOME -> {
             HomeScreen(
@@ -118,7 +121,36 @@ fun BlockBlastApp(
                 difficultyMode = state.difficultyMode,
                 animationLevel = state.animationLevel,
                 isCloudSignedIn = state.isSignedIn,
+                coins = state.coins,
+                dailyStreakDay = state.dailyStreakDay,
+                canClaimDaily = state.canClaimDaily,
+                dailyChallengeCompletedToday = state.dailyChallengeCompletedToday,
+                hasClaimableMission = state.hasClaimableMission,
+                hasSavedMatch = state.hasSavedMatch,
+                claimedMissions = state.claimedMissions,
+                metaSnapshot = state.metaSnapshot,
+                selectedBlockStyle = state.blockStyle,
+                unlockedBlockStyles = state.unlockedBlockStyles,
+                selectedCharacterSkin = state.characterSkin,
+                unlockedSkins = state.unlockedSkins,
+                selectedBoardTheme = state.boardTheme,
+                unlockedRealms = state.unlockedRealms,
+                powerUps = state.powerUps,
+                rewardToast = state.lastRewardToast,
+                isRedeemingGiftCode = state.isRedeemingGiftCode,
+                giftCodeFeedback = state.giftCodeFeedback,
+                giftCodeSuccess = state.giftCodeSuccess,
                 onStartClassic = { viewModel.startClassicGame() },
+                onContinueSavedGame = { viewModel.continueSavedGame() },
+                onStartDailyChallenge = { viewModel.startDailyChallenge() },
+                onClaimDailyReward = { viewModel.claimDailyReward() },
+                onClaimMission = { viewModel.claimMission(it) },
+                onSelectOrUnlockBlockStyle = { viewModel.selectOrUnlockBlockStyle(it) },
+                onSelectOrUnlockSkin = { viewModel.selectOrUnlockCharacterSkin(it) },
+                onSelectOrUnlockRealm = { viewModel.selectOrUnlockBoardTheme(it) },
+                onBuyPowerUp = { viewModel.buyPowerUp(it) },
+                onRedeemGiftCode = { viewModel.redeemGiftCode(it) },
+                onClearGiftCodeFeedback = { viewModel.clearGiftCodeFeedback() },
                 onGoToAdventure = { viewModel.navigateTo(Screen.LEVEL_SELECT) },
                 onGoToRecords = { viewModel.navigateTo(Screen.RECORDS) },
                 onGoToSettings = { viewModel.navigateTo(Screen.SETTINGS) }
@@ -130,7 +162,11 @@ fun BlockBlastApp(
                 unlockedLevel = state.unlockedLevel,
                 totalStars = state.totalStars,
                 levelStarsMap = state.levelStarsMap,
+                currentBoardTheme = state.boardTheme,
+                unlockedRealms = state.unlockedRealms,
+                coins = state.coins,
                 animationLevel = state.animationLevel,
+                onApplyBoardTheme = { theme -> viewModel.selectOrUnlockBoardTheme(theme) },
                 onLevelSelected = { levelId ->
                     viewModel.startAdventureLevel(levelId)
                 },
@@ -147,8 +183,10 @@ fun BlockBlastApp(
                 state = state,
                 onSyncNow = { viewModel.syncAndMergeCloudNow() },
                 onRerollAlias = { viewModel.rerollPlayerAlias() },
+                onSelectSort = { sort -> viewModel.setLeaderboardSort(sort) },
                 onAuthChanged = { uid -> viewModel.onAuthStateChanged(uid) },
                 onDetachListenersBeforeSignOut = { viewModel.detachCloudListenersBeforeSignOut() },
+                onDeleteCloudData = { onDone -> viewModel.deleteCloudDataAndReset(onDone) },
                 onBack = { viewModel.navigateTo(Screen.HOME) }
             )
         }
@@ -171,8 +209,19 @@ fun BlockBlastApp(
                 onRerollAlias = { viewModel.rerollPlayerAlias() },
                 onOpenRecords = { viewModel.navigateTo(Screen.RECORDS) },
                 onResetProgress = { viewModel.resetProgress() },
+                onRedeemGiftCode = { viewModel.redeemGiftCode(it) },
+                onClearGiftCodeFeedback = { viewModel.clearGiftCodeFeedback() },
                 onBack = { viewModel.navigateTo(Screen.HOME) }
             )
         }
+    }
+
+    state.pendingGiftCelebration?.let { celebrationReward ->
+        GiftCodeCelebrationModal(
+            reward = celebrationReward,
+            onPlaySfx = { cue -> viewModel.playGiftSfx(cue) },
+            onDismiss = { viewModel.dismissGiftCelebration() }
+        )
+    }
     }
 }

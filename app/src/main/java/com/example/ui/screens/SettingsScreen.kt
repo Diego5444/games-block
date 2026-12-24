@@ -31,7 +31,10 @@ import com.example.model.AnimationLevel
 import com.example.model.BoardTheme
 import com.example.model.DifficultyMode
 import com.example.ui.GameUiState
-import com.example.ui.components.AnimatedGemBackdrop
+import com.example.ui.components.BlixoraCoinIcon
+import com.example.ui.components.BlixoraMagicIconButton
+import com.example.ui.components.RealmBackdrop
+import com.example.ui.components.RedeemGiftCodeDialog
 import com.example.ui.theme.*
 
 @Composable
@@ -52,6 +55,8 @@ fun SettingsScreen(
     onRerollAlias: () -> Unit,
     onOpenRecords: () -> Unit,
     onResetProgress: () -> Unit,
+    onRedeemGiftCode: (String) -> Unit = {},
+    onClearGiftCodeFeedback: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -59,24 +64,31 @@ fun SettingsScreen(
 
     var showResetConfirm by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
+    var showGiftCodeDialog by remember { mutableStateOf(false) }
+    var pendingPurchaseRealm by remember { mutableStateOf<BoardTheme?>(null) }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        WoodDarkBackground,
-                        WoodDarkSurface,
-                        WoodBoardInner,
-                        WoodDarkBackground
+            .background(BlixoraNightDeep)
+    ) {
+        RealmBackdrop(
+            boardTheme = state.boardTheme,
+            animationLevel = state.animationLevel,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            BlixoraNightDeep.copy(alpha = 0.72f),
+                            BlixoraNightMid.copy(alpha = 0.68f),
+                            BlixoraNightDeep.copy(alpha = 0.84f)
+                        )
                     )
                 )
-            )
-    ) {
-        AnimatedGemBackdrop(
-            animationLevel = state.animationLevel,
-            intensity = 0.65f
         )
 
         Column(
@@ -93,20 +105,12 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
+                BlixoraMagicIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Volver",
                     onClick = onBack,
-                    modifier = Modifier
-                        .testTag("settings_back_button")
-                        .clip(CircleShape)
-                        .background(WoodDarkSurface)
-                        .border(1.5.dp, WoodGoldBorder, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Volver",
-                        tint = WoodGoldAccent
-                    )
-                }
+                    modifier = Modifier.testTag("settings_back_button")
+                )
 
                 Spacer(modifier = Modifier.width(14.dp))
 
@@ -114,7 +118,7 @@ fun SettingsScreen(
                     text = "AJUSTES Y AYUDA",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Black,
-                    color = WoodGoldAccent,
+                    color = BlixoraGoldBright,
                     letterSpacing = 1.sp
                 )
             }
@@ -152,17 +156,17 @@ fun SettingsScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = WoodGoldAccent,
-                                selectedLabelColor = WoodDarkSurface,
-                                containerColor = WoodDarkBackground,
-                                labelColor = WoodTextSecondary
+                                selectedContainerColor = BlixoraGoldBright,
+                                selectedLabelColor = BlixoraDarkText,
+                                containerColor = BlixoraNightDeep.copy(alpha = 0.8f),
+                                labelColor = Color.White.copy(alpha = 0.82f)
                             ),
                             modifier = Modifier.testTag("difficulty_chip_${mode.name.lowercase()}")
                         )
                     }
                 }
 
-                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 6.dp))
+                HorizontalDivider(color = BlixoraPurpleBorder.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 6.dp))
 
                 Text(
                     text = "Escenario mágico (6 temas)",
@@ -179,6 +183,7 @@ fun SettingsScreen(
                 ) {
                     BoardTheme.entries.forEach { theme ->
                         val selected = theme == state.boardTheme
+                        val unlocked = theme.name in state.unlockedRealms || theme.coinCost == 0
                         Box(
                             modifier = Modifier
                                 .testTag("theme_chip_${theme.name.lowercase()}")
@@ -199,33 +204,59 @@ fun SettingsScreen(
                                     color = if (selected) BlixoraGoldBright else theme.accent.copy(alpha = 0.45f),
                                     shape = RoundedCornerShape(14.dp)
                                 )
-                                .clickable { onSetBoardTheme(theme) }
+                                .clickable {
+                                    if (unlocked) onSetBoardTheme(theme)
+                                    else pendingPurchaseRealm = theme
+                                }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(13.dp)
-                                        .clip(CircleShape)
-                                        .background(theme.cornerGemCore)
-                                        .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
-                                )
+                                if (unlocked) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(13.dp)
+                                            .clip(CircleShape)
+                                            .background(theme.cornerGemCore)
+                                            .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = "Bloqueado",
+                                        tint = BlixoraGoldHighlight,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                                 Text(
                                     text = theme.label,
                                     fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
-                                    color = Color.White
+                                    color = if (unlocked) Color.White else Color.White.copy(alpha = 0.82f)
                                 )
+                                if (!unlocked) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        BlixoraCoinIcon(size = 12.dp)
+                                        Text(
+                                            text = "${theme.coinCost}",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (state.coins >= theme.coinCost) BlixoraGoldBright else Color(0xFFFF98AC)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 6.dp))
+                HorizontalDivider(color = BlixoraPurpleBorder.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 6.dp))
 
                 SettingSwitchRow(
                     title = "Vista previa fantasma",
@@ -272,13 +303,13 @@ fun SettingsScreen(
                                 text = "Volumen de música",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = WoodTextPrimary
+                                color = Color.White.copy(alpha = 0.9f)
                             )
                             Text(
                                 text = "${(state.musicVolume * 100).toInt()}%",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = WoodGoldAccent
+                                color = BlixoraGoldBright
                             )
                         }
                         Slider(
@@ -287,9 +318,9 @@ fun SettingsScreen(
                             valueRange = 0f..1f,
                             modifier = Modifier.testTag("music_volume_slider"),
                             colors = SliderDefaults.colors(
-                                thumbColor = WoodGoldAccent,
-                                activeTrackColor = WoodGoldAccent,
-                                inactiveTrackColor = WoodDarkBackground
+                                thumbColor = BlixoraGoldBright,
+                                activeTrackColor = BlixoraGoldMain,
+                                inactiveTrackColor = BlixoraNightDeep
                             )
                         )
                     }
@@ -309,7 +340,7 @@ fun SettingsScreen(
                     testTag = "switch_particles"
                 )
 
-                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(color = BlixoraPurpleBorder.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
                     text = "Intensidad de animaciones",
@@ -328,10 +359,10 @@ fun SettingsScreen(
                             onClick = { onSetAnimationLevel(level) },
                             label = { Text(level.label, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = WoodGoldAccent,
-                                selectedLabelColor = WoodDarkSurface,
-                                containerColor = WoodDarkBackground,
-                                labelColor = WoodTextSecondary
+                                selectedContainerColor = BlixoraGoldBright,
+                                selectedLabelColor = BlixoraDarkText,
+                                containerColor = BlixoraNightDeep.copy(alpha = 0.8f),
+                                labelColor = Color.White.copy(alpha = 0.82f)
                             )
                         )
                     }
@@ -350,16 +381,16 @@ fun SettingsScreen(
                             text = "Alias anónimo: ${state.playerAlias}",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = WoodGoldAccent
+                            color = BlixoraGoldBright
                         )
                         Text(
                             text = "No se guarda tu correo ni IP en el ranking público",
                             fontSize = 11.sp,
-                            color = WoodTextSecondary
+                            color = Color.White.copy(alpha = 0.72f)
                         )
                     }
                     TextButton(onClick = onRerollAlias) {
-                        Text("Cambiar", color = WoodGoldAccent, fontWeight = FontWeight.Bold)
+                        Text("Cambiar", color = BlixoraGoldBright, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -381,14 +412,15 @@ fun SettingsScreen(
                 OutlinedButton(
                     onClick = onOpenRecords,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.2.dp, BlixoraGoldBorder.copy(alpha = 0.75f))
                 ) {
-                    Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = WoodGoldAccent)
+                    Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = BlixoraGoldBright)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Abrir Salón de Récords y Cuenta Google", color = WoodGoldAccent)
+                    Text("Abrir Salón de Récords y Cuenta Google", color = BlixoraGoldBright)
                 }
 
-                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(color = BlixoraPurpleBorder.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 4.dp))
 
                 OutlinedButton(
                     onClick = { showResetConfirm = true },
@@ -484,19 +516,19 @@ fun SettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = WoodBoardBorder, modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(color = BlixoraPurpleBorder.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 4.dp))
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "Blixora — Gem & Wood Puzzle",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = WoodGoldAccent
+                        color = BlixoraGoldBright
                     )
                     Text(
                         text = "Versión ${BuildConfig.VERSION_NAME} · Propiedad de North Field Apps",
                         fontSize = 12.sp,
-                        color = WoodTextSecondary
+                        color = Color.White.copy(alpha = 0.72f)
                     )
                 }
 
@@ -506,20 +538,58 @@ fun SettingsScreen(
                         .testTag("terms_and_conditions_button")
                         .fillMaxWidth()
                         .height(48.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.2.dp, BlixoraGoldBorder.copy(alpha = 0.75f))
                 ) {
                     Icon(
                         imageVector = Icons.Default.Description,
                         contentDescription = null,
-                        tint = WoodGoldAccent,
+                        tint = BlixoraGoldBright,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Términos y Condiciones",
-                        color = WoodGoldAccent,
+                        color = BlixoraGoldBright,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            SettingsCard(
+                title = "CÓDIGOS DE REGALO",
+                icon = Icons.Default.CardGiftcard
+            ) {
+                Text(
+                    text = "Canjea un código exclusivo verificado en Firebase para obtener monedas y desbloquear contenido.",
+                    fontSize = 12.sp,
+                    color = Color.White.copy(alpha = 0.80f)
+                )
+                Button(
+                    onClick = {
+                        onClearGiftCodeFeedback()
+                        showGiftCodeDialog = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BlixoraGoldBright),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .testTag("settings_open_gift_code_button")
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CardGiftcard,
+                        contentDescription = null,
+                        tint = BlixoraDarkText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Canjear código de regalo",
+                        color = BlixoraDarkText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black
                     )
                 }
             }
@@ -528,15 +598,33 @@ fun SettingsScreen(
         }
     }
 
+    LaunchedEffect(state.giftCodeSuccess) {
+        if (state.giftCodeSuccess) showGiftCodeDialog = false
+    }
+    if (showGiftCodeDialog) {
+        RedeemGiftCodeDialog(
+            isSignedIn = state.isSignedIn,
+            isRedeeming = state.isRedeemingGiftCode,
+            feedbackMessage = state.giftCodeFeedback,
+            isSuccess = state.giftCodeSuccess,
+            onRedeem = onRedeemGiftCode,
+            onGoToSignIn = onOpenRecords,
+            onDismiss = {
+                showGiftCodeDialog = false
+                onClearGiftCodeFeedback()
+            }
+        )
+    }
+
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            containerColor = WoodPlaque,
-            title = { Text("¿Reiniciar progreso?", color = WoodGoldAccent, fontWeight = FontWeight.Bold) },
+            containerColor = BlixoraPlumDark,
+            title = { Text("¿Reiniciar progreso?", color = BlixoraGoldBright, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Se reiniciarán tu récord clásico, niveles desbloqueados y estrellas a cero. Tus preferencias visuales se conservarán.",
-                    color = WoodTextPrimary,
+                    color = Color.White.copy(alpha = 0.9f),
                     fontSize = 13.sp
                 )
             },
@@ -553,7 +641,7 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
-                    Text("Cancelar", color = WoodTextSecondary)
+                    Text("Cancelar", color = Color.White.copy(alpha = 0.72f))
                 }
             }
         )
@@ -562,11 +650,11 @@ fun SettingsScreen(
     if (showTermsDialog) {
         AlertDialog(
             onDismissRequest = { showTermsDialog = false },
-            containerColor = WoodPlaque,
+            containerColor = BlixoraPlumDark,
             title = {
                 Text(
                     text = "Términos y Condiciones",
-                    color = WoodGoldAccent,
+                    color = BlixoraGoldBright,
                     fontWeight = FontWeight.Black,
                     fontSize = 18.sp
                 )
@@ -599,7 +687,7 @@ fun SettingsScreen(
                         text = "© North Field Apps · Blixora v${BuildConfig.VERSION_NAME}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = WoodGoldAccent,
+                        color = BlixoraGoldBright,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
@@ -607,10 +695,81 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = { showTermsDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = WoodGoldAccent),
+                    colors = ButtonDefaults.buttonColors(containerColor = BlixoraGoldBright),
                     modifier = Modifier.testTag("close_terms_dialog_button")
                 ) {
-                    Text("Entendido", color = WoodDarkSurface, fontWeight = FontWeight.Bold)
+                    Text("Entendido", color = BlixoraDarkText, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    pendingPurchaseRealm?.let { realm ->
+        val canAfford = state.coins >= realm.coinCost
+        AlertDialog(
+            onDismissRequest = { pendingPurchaseRealm = null },
+            containerColor = BlixoraPlumDark,
+            title = {
+                Text(
+                    text = "Escenario: ${realm.label}",
+                    color = BlixoraGoldBright,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (realm.description.isNotBlank()) {
+                        Text(
+                            text = realm.description,
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 13.sp
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BlixoraCoinIcon(size = 18.dp)
+                        Text(
+                            text = "Precio: ${realm.coinCost} · Tienes: ${state.coins}",
+                            color = if (canAfford) BlixoraGoldHighlight else Color.White.copy(alpha = 0.78f),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                    if (!canAfford) {
+                        Text(
+                            text = "Necesitas ${realm.coinCost - state.coins} monedas más. Gana partidas, misiones o recompensas diarias.",
+                            color = Color(0xFFFFB4A9),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = canAfford,
+                    onClick = {
+                        onSetBoardTheme(realm)
+                        pendingPurchaseRealm = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BlixoraGoldBright,
+                        disabledContainerColor = Color.White.copy(alpha = 0.16f)
+                    ),
+                    modifier = Modifier.testTag("confirm_buy_realm_button")
+                ) {
+                    Text(
+                        text = if (canAfford) "Comprar y usar" else "Monedas insuficientes",
+                        color = if (canAfford) BlixoraDarkText else Color.White.copy(alpha = 0.6f),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPurchaseRealm = null }) {
+                    Text("Cancelar", color = Color.White.copy(alpha = 0.78f))
                 }
             }
         )
@@ -626,10 +785,17 @@ private fun SettingsCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(8.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(WoodPlaque)
-            .border(1.5.dp, WoodGoldBorder.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+            .shadow(10.dp, RoundedCornerShape(18.dp), spotColor = BlixoraVioletAura.copy(alpha = 0.4f))
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        BlixoraPlumCard.copy(alpha = 0.92f),
+                        BlixoraPlumDark.copy(alpha = 0.94f)
+                    )
+                )
+            )
+            .border(1.5.dp, BlixoraPurpleBorder.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
             .padding(16.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -637,12 +803,12 @@ private fun SettingsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(icon, contentDescription = null, tint = WoodGoldAccent, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = BlixoraGoldBright, modifier = Modifier.size(18.dp))
                 Text(
                     text = title,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Black,
-                    color = WoodGoldAccent,
+                    color = BlixoraGoldBright,
                     letterSpacing = 0.8.sp
                 )
             }
@@ -674,7 +840,7 @@ private fun SettingSwitchRow(
             Text(
                 text = subtitle,
                 fontSize = 11.sp,
-                color = WoodTextSecondary
+                color = Color.White.copy(alpha = 0.72f)
             )
         }
         Switch(
@@ -682,10 +848,10 @@ private fun SettingSwitchRow(
             onCheckedChange = { onToggle() },
             modifier = Modifier.testTag(testTag),
             colors = SwitchDefaults.colors(
-                checkedThumbColor = WoodDarkSurface,
-                checkedTrackColor = WoodGoldAccent,
-                uncheckedThumbColor = WoodTextSecondary,
-                uncheckedTrackColor = WoodDarkBackground
+                checkedThumbColor = BlixoraDarkText,
+                checkedTrackColor = BlixoraGoldBright,
+                uncheckedThumbColor = Color.White.copy(alpha = 0.78f),
+                uncheckedTrackColor = BlixoraNightDeep
             )
         )
     }
@@ -705,14 +871,16 @@ private fun InstructionItem(
             modifier = Modifier
                 .size(24.dp)
                 .clip(CircleShape)
-                .background(WoodGoldAccent),
+                .background(
+                    Brush.linearGradient(listOf(BlixoraGoldBright, BlixoraGoldDeep))
+                ),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = number,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Black,
-                color = WoodDarkSurface
+                color = BlixoraDarkText
             )
         }
 
@@ -727,7 +895,7 @@ private fun InstructionItem(
             Text(
                 text = body,
                 fontSize = 11.sp,
-                color = WoodTextSecondary,
+                color = Color.White.copy(alpha = 0.76f),
                 lineHeight = 15.sp
             )
         }
@@ -743,8 +911,8 @@ private fun SettingsStatTile(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(WoodDarkBackground.copy(alpha = 0.85f))
-            .border(1.dp, WoodBoardBorder, RoundedCornerShape(12.dp))
+            .background(BlixoraNightDeep.copy(alpha = 0.78f))
+            .border(1.dp, BlixoraPurpleBorder.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.Start
     ) {
@@ -752,7 +920,7 @@ private fun SettingsStatTile(
             text = label,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
-            color = WoodTextSecondary,
+            color = Color.White.copy(alpha = 0.72f),
             maxLines = 1
         )
         Spacer(modifier = Modifier.height(2.dp))
@@ -760,7 +928,7 @@ private fun SettingsStatTile(
             text = value,
             fontSize = 15.sp,
             fontWeight = FontWeight.Black,
-            color = WoodGoldAccent,
+            color = BlixoraGoldBright,
             maxLines = 1
         )
     }
@@ -781,7 +949,7 @@ private fun TermsSection(
         Text(
             text = body,
             fontSize = 11.sp,
-            color = WoodTextPrimary.copy(alpha = 0.90f),
+            color = Color.White.copy(alpha = 0.85f),
             lineHeight = 16.sp
         )
     }

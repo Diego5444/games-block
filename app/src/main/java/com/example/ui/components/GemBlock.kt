@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.model.BlockStyle
 import com.example.model.GemType
 
 /**
@@ -41,7 +42,8 @@ fun GemBlock(
     modifier: Modifier = Modifier,
     isGhost: Boolean = false,
     isClearing: Boolean = false,
-    size: Dp = 36.dp
+    size: Dp = 36.dp,
+    blockStyle: BlockStyle = BlockStyle.CARTOON_GEM
 ) {
     val scale = if (isClearing) {
         val transition = rememberInfiniteTransition(label = "clearing")
@@ -69,7 +71,12 @@ fun GemBlock(
                 isGhost -> drawGhostBlock(gemType)
                 gemType == GemType.OBSTACLE -> drawStylizedWoodBlock(gemType)
                 gemType == GemType.FROZEN -> drawStylizedIceBlock(gemType)
-                else -> drawAnimatedGemCube(gemType, isClearing)
+                else -> when (blockStyle) {
+                    BlockStyle.CARTOON_GEM -> drawAnimatedGemCube(gemType, isClearing)
+                    BlockStyle.FACETED_CRYSTAL -> drawFacetedCrystalCube(gemType, isClearing)
+                    BlockStyle.GOLDEN_RUNE -> drawGoldenRuneCube(gemType, isClearing)
+                    BlockStyle.STARLIGHT_CANDY -> drawStarlightCandyCube(gemType, isClearing)
+                }
             }
         }
     }
@@ -392,4 +399,165 @@ private fun DrawScope.drawFourPointStar(
         close()
     }
     drawPath(path = path, color = color)
+}
+
+private fun DrawScope.drawFacetedCrystalCube(gemType: GemType, isClearing: Boolean) {
+    val w = size.width
+    val h = size.height
+    val m = size.minDimension
+    val pad = m * 0.04f
+    val corner = CornerRadius(m * 0.14f, m * 0.14f)
+    val deep = lerp(gemType.shadowColor, Color(0xFF0A0620), 0.55f)
+    val bright = lerp(gemType.highlightColor, Color.White, 0.45f)
+
+    // Sharp prism base
+    drawRoundRect(
+        brush = Brush.linearGradient(listOf(bright, gemType.primaryColor, deep), Offset(0f, 0f), Offset(w, h)),
+        topLeft = Offset(pad, pad),
+        size = Size(w - pad * 2f, h - pad * 2f),
+        cornerRadius = corner
+    )
+    val cx = w / 2f
+    val cy = h / 2f
+    val topTri = Path().apply {
+        moveTo(pad, pad); lineTo(w - pad, pad); lineTo(cx, cy); close()
+    }
+    val leftTri = Path().apply {
+        moveTo(pad, pad); lineTo(cx, cy); lineTo(pad, h - pad); close()
+    }
+    val rightTri = Path().apply {
+        moveTo(w - pad, pad); lineTo(w - pad, h - pad); lineTo(cx, cy); close()
+    }
+    val botTri = Path().apply {
+        moveTo(pad, h - pad); lineTo(cx, cy); lineTo(w - pad, h - pad); close()
+    }
+    drawPath(topTri, Color.White.copy(alpha = 0.34f))
+    drawPath(leftTri, gemType.highlightColor.copy(alpha = 0.24f))
+    drawPath(rightTri, gemType.shadowColor.copy(alpha = 0.42f))
+    drawPath(botTri, deep.copy(alpha = 0.48f))
+
+    // Center diamond prism table
+    val d = m * 0.24f
+    val prism = Path().apply {
+        moveTo(cx, cy - d); lineTo(cx + d, cy); lineTo(cx, cy + d); lineTo(cx - d, cy); close()
+    }
+    drawPath(prism, Brush.radialGradient(listOf(Color.White.copy(alpha = 0.85f), gemType.highlightColor), Offset(cx, cy - d * 0.2f), d * 1.4f))
+    drawPath(prism, Color.White.copy(alpha = 0.72f), style = Stroke(width = (m * 0.03f).coerceAtLeast(1f)))
+
+    drawRoundRect(
+        color = if (isClearing) Color.White else lerp(gemType.highlightColor, Color.White, 0.35f),
+        topLeft = Offset(pad, pad),
+        size = Size(w - pad * 2f, h - pad * 2f),
+        cornerRadius = corner,
+        style = Stroke(width = (m * 0.055f).coerceAtLeast(1.4f))
+    )
+}
+
+private fun DrawScope.drawGoldenRuneCube(gemType: GemType, isClearing: Boolean) {
+    val w = size.width
+    val h = size.height
+    val m = size.minDimension
+    val pad = m * 0.04f
+    val corner = CornerRadius(m * 0.22f, m * 0.22f)
+    val darkCore = lerp(gemType.shadowColor, Color(0xFF150A22), 0.50f)
+
+    // Deep gem body with metallic gold frame
+    drawRoundRect(
+        brush = Brush.verticalGradient(listOf(gemType.primaryColor, darkCore)),
+        topLeft = Offset(pad, pad),
+        size = Size(w - pad * 2f, h - pad * 2f),
+        cornerRadius = corner
+    )
+    // Inner glowing arcane ring + diamond rune
+    val cx = w / 2f
+    val cy = h / 2f
+    drawCircle(
+        color = Color(0xFFFFD86B).copy(alpha = 0.78f),
+        radius = m * 0.26f,
+        center = Offset(cx, cy),
+        style = Stroke(width = (m * 0.048f).coerceAtLeast(1.2f))
+    )
+    drawFourPointStar(
+        center = Offset(cx, cy),
+        outerRadius = m * 0.20f,
+        innerRadius = m * 0.06f,
+        color = Color(0xFFFFF3B8)
+    )
+    // Corner gold studs
+    val r = (m * 0.045f).coerceAtLeast(1.1f)
+    listOf(
+        Offset(m * 0.19f, m * 0.19f),
+        Offset(w - m * 0.19f, m * 0.19f),
+        Offset(m * 0.19f, h - m * 0.19f),
+        Offset(w - m * 0.19f, h - m * 0.19f)
+    ).forEach { pos ->
+        drawCircle(Color(0xFFFFE58A), radius = r, center = pos)
+    }
+    // Thick gold bevel border
+    drawRoundRect(
+        brush = if (isClearing) {
+            Brush.linearGradient(listOf(Color.White, Color.White))
+        } else {
+            Brush.linearGradient(listOf(Color(0xFFFFF3B8), Color(0xFFE0A422), Color(0xFFFFDA6B)))
+        },
+        topLeft = Offset(pad, pad),
+        size = Size(w - pad * 2f, h - pad * 2f),
+        cornerRadius = corner,
+        style = Stroke(width = (m * 0.085f).coerceAtLeast(2.0f))
+    )
+}
+
+private fun DrawScope.drawStarlightCandyCube(gemType: GemType, isClearing: Boolean) {
+    val w = size.width
+    val h = size.height
+    val m = size.minDimension
+    val pad = m * 0.04f
+    val corner = CornerRadius(m * 0.36f, m * 0.36f)
+    val pastelTop = lerp(gemType.highlightColor, Color.White, 0.50f)
+    val pastelMid = lerp(gemType.primaryColor, Color.White, 0.15f)
+    val deep = lerp(gemType.primaryColor, gemType.shadowColor, 0.45f)
+
+    // Puffy candy-pill base
+    drawRoundRect(
+        brush = Brush.verticalGradient(listOf(pastelTop, pastelMid, deep)),
+        topLeft = Offset(pad, pad),
+        size = Size(w - pad * 2f, h - pad * 2f),
+        cornerRadius = corner
+    )
+    // Inner glowing marshmallow core
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(Color.White.copy(alpha = 0.72f), gemType.highlightColor.copy(alpha = 0.25f), Color.Transparent),
+            center = Offset(w * 0.45f, h * 0.38f),
+            radius = m * 0.42f
+        ),
+        radius = m * 0.42f,
+        center = Offset(w * 0.45f, h * 0.38f)
+    )
+    // Glossy jelly bean arch highlight
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.85f),
+        topLeft = Offset(w * 0.20f, h * 0.16f),
+        size = Size(w * 0.42f, h * 0.16f),
+        cornerRadius = CornerRadius(m * 0.12f, m * 0.12f)
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.92f),
+        radius = (m * 0.055f).coerceAtLeast(1.2f),
+        center = Offset(w * 0.70f, h * 0.24f)
+    )
+    // Center cute sparkle dot
+    drawFourPointStar(
+        center = Offset(w * 0.52f, h * 0.58f),
+        outerRadius = m * 0.13f,
+        innerRadius = m * 0.042f,
+        color = Color.White.copy(alpha = 0.90f)
+    )
+    drawRoundRect(
+        color = if (isClearing) Color.White else lerp(gemType.shadowColor, Color(0xFF28123D), 0.38f),
+        topLeft = Offset(pad, pad),
+        size = Size(w - pad * 2f, h - pad * 2f),
+        cornerRadius = corner,
+        style = Stroke(width = (m * 0.06f).coerceAtLeast(1.5f))
+    )
 }

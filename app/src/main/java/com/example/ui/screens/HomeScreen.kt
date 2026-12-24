@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -34,19 +35,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -74,9 +83,22 @@ import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.engine.AdventureLevels
 import com.example.model.AnimationLevel
+import com.example.model.BlockStyle
+import com.example.model.BoardTheme
+import com.example.model.CharacterSkin
 import com.example.model.DifficultyMode
 import com.example.model.GemType
+import com.example.model.LocalGameData
+import com.example.model.PowerUpType
+import com.example.ui.components.BlixoraCoinIcon
+import com.example.ui.components.BlixoraMagicIconButton
+import com.example.ui.components.BlixoraMagicPrimaryButton
+import com.example.ui.components.BlixoraMagicSecondaryButton
+import com.example.ui.components.CollectionShopDialog
+import com.example.ui.components.DailyRewardDialog
 import com.example.ui.components.GemBlock
+import com.example.ui.components.MissionsDialog
+import com.example.ui.components.RedeemGiftCodeDialog
 import com.example.ui.theme.BlixoraCloudGreen
 import com.example.ui.theme.BlixoraCrestBottom
 import com.example.ui.theme.BlixoraCrestTop
@@ -106,12 +128,45 @@ fun HomeScreen(
     difficultyMode: DifficultyMode,
     animationLevel: AnimationLevel = AnimationLevel.FULL,
     isCloudSignedIn: Boolean,
+    coins: Int = 150,
+    dailyStreakDay: Int = 0,
+    canClaimDaily: Boolean = false,
+    dailyChallengeCompletedToday: Boolean = false,
+    hasClaimableMission: Boolean = false,
+    hasSavedMatch: Boolean = false,
+    claimedMissions: Set<String> = emptySet(),
+    metaSnapshot: LocalGameData = LocalGameData(),
+    selectedBlockStyle: BlockStyle = BlockStyle.CARTOON_GEM,
+    unlockedBlockStyles: Set<String> = setOf(BlockStyle.CARTOON_GEM.name),
+    selectedCharacterSkin: CharacterSkin = CharacterSkin.CLASSIC,
+    unlockedSkins: Set<String> = setOf(CharacterSkin.CLASSIC.name),
+    selectedBoardTheme: BoardTheme = BoardTheme.MAGIC_CASTLE,
+    unlockedRealms: Set<String> = setOf(BoardTheme.MAGIC_CASTLE.name),
+    powerUps: Map<PowerUpType, Int> = emptyMap(),
+    rewardToast: String? = null,
+    isRedeemingGiftCode: Boolean = false,
+    giftCodeFeedback: String? = null,
+    giftCodeSuccess: Boolean = false,
     onStartClassic: () -> Unit,
+    onContinueSavedGame: () -> Unit = {},
+    onStartDailyChallenge: () -> Unit = {},
+    onClaimDailyReward: () -> Unit = {},
+    onClaimMission: (String) -> Unit = {},
+    onSelectOrUnlockBlockStyle: (BlockStyle) -> Unit = {},
+    onSelectOrUnlockSkin: (CharacterSkin) -> Unit = {},
+    onSelectOrUnlockRealm: (BoardTheme) -> Unit = {},
+    onBuyPowerUp: (PowerUpType) -> Unit = {},
+    onRedeemGiftCode: (String) -> Unit = {},
+    onClearGiftCodeFeedback: () -> Unit = {},
     onGoToAdventure: () -> Unit,
     onGoToRecords: () -> Unit,
     onGoToSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showDailyDialog by remember { mutableStateOf(false) }
+    var showMissionsDialog by remember { mutableStateOf(false) }
+    var showShopDialog by remember { mutableStateOf(false) }
+    var showGiftCodeDialog by remember { mutableStateOf(false) }
     val animEnabled = animationLevel != AnimationLevel.REDUCED
     val animAmp = when (animationLevel) {
         AnimationLevel.FULL -> 1f
@@ -181,22 +236,44 @@ fun HomeScreen(
         }
         DecorativeFloatingGems(phase = phase, amp = animAmp)
 
-        // 3. Scrollable safe-area foreground content
-        Column(
+        // 3. Responsive, scrollable safe-area foreground content
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val availableHeight = maxHeight
+            val availableWidth = maxWidth
+            val isCompactHeight = availableHeight < 680.dp
+            val isTallHeight = availableHeight >= 800.dp
+            val heroHeight = (availableHeight * if (isCompactHeight) 0.34f else 0.39f)
+                .coerceIn(248.dp, 400.dp)
+            val horizontalPad = if (availableWidth < 360.dp) 12.dp else 18.dp
+            val primaryBtnHeight = if (isCompactHeight) 50.dp else if (isTallHeight) 60.dp else 56.dp
+            val secondaryBtnHeight = if (isCompactHeight) 48.dp else if (isTallHeight) 56.dp else 52.dp
+            val rowBtnHeight = if (isCompactHeight) 48.dp else if (isTallHeight) 54.dp else 50.dp
+
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = horizontalPad, vertical = if (isCompactHeight) 8.dp else 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 540.dp)
+                        .heightIn(min = (availableHeight - if (isCompactHeight) 16.dp else 24.dp).coerceAtLeast(0.dp)),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    // Top Cluster: Player Pill + Meta Chips
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                 // Top Bar: Player Pill + Trophy & Settings Circles
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -239,137 +316,347 @@ fun HomeScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        IconButton(
+                        BlixoraMagicIconButton(
+                            icon = Icons.Default.EmojiEvents,
+                            contentDescription = "Salón de Récords",
                             onClick = onGoToRecords,
-                            modifier = Modifier
-                                .testTag("home_records_icon_button")
-                                .size(48.dp)
-                                .shadow(8.dp, CircleShape, spotColor = BlixoraGoldMain.copy(alpha = 0.4f))
-                                .clip(CircleShape)
-                                .background(BlixoraPlumDark.copy(alpha = 0.88f))
-                                .border(2.dp, BlixoraGoldBorder, CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.EmojiEvents,
-                                contentDescription = "Salón de Récords",
-                                tint = BlixoraGoldBright,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                            animationLevel = animationLevel,
+                            modifier = Modifier.testTag("home_records_icon_button")
+                        )
 
-                        IconButton(
+                        BlixoraMagicIconButton(
+                            icon = Icons.Default.Settings,
+                            contentDescription = "Ajustes",
                             onClick = onGoToSettings,
-                            modifier = Modifier
-                                .testTag("settings_button")
-                                .size(48.dp)
-                                .shadow(8.dp, CircleShape, spotColor = BlixoraGoldMain.copy(alpha = 0.4f))
-                                .clip(CircleShape)
-                                .background(BlixoraPlumDark.copy(alpha = 0.88f))
-                                .border(2.dp, BlixoraGoldBorder, CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Ajustes",
-                                tint = BlixoraGoldBright,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                            animationLevel = animationLevel,
+                            modifier = Modifier.testTag("settings_button")
+                        )
                     }
                 }
 
-                // Hero Area: Floating Witch (left) + Floating Wizard (right) + Blixora Crest Banner
-                BlixoraHeroStage(
-                    phase = phase,
-                    shimmerX = shimmerX,
-                    amp = animAmp
-                )
+                // Top Bar: Player Pill + Trophy & Settings Circles
+                Spacer(modifier = Modifier.height(6.dp))
 
-                Spacer(modifier = Modifier.height(26.dp))
-
-                // 3 Stat Cards matching mockup borders (Gold / Purple / Gold)
+                // Quick Meta Row: Coins wallet + Daily Rewards + Missions + Shop
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BlixoraStatCard(
-                        label = "CLÁSICO",
-                        value = classicHighScore.toString(),
-                        borderColor = BlixoraGoldBorder,
-                        glowColor = BlixoraGoldMain,
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF3A2404).copy(alpha = 0.90f))
+                            .border(1.3.dp, BlixoraGoldHighlight, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        BlixoraCoinIcon(size = 18.dp)
+                        Text("$coins", fontSize = 12.sp, color = BlixoraGoldBright, fontWeight = FontWeight.Black)
+                    }
+
+                    HomeMetaChip(
+                        label = "Diario",
+                        icon = Icons.Default.CardGiftcard,
+                        hasBadge = canClaimDaily,
+                        onClick = { showDailyDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_daily_reward_button")
                     )
-                    BlixoraStatCard(
-                        label = "AVENTURA",
-                        value = totalAdventureScore.toString(),
-                        borderColor = BlixoraPurpleBorder,
-                        glowColor = BlixoraMagentaGlow,
-                        modifier = Modifier.weight(1f)
+                    HomeMetaChip(
+                        label = "Misiones",
+                        icon = Icons.Default.TaskAlt,
+                        hasBadge = hasClaimableMission,
+                        onClick = { showMissionsDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_missions_button")
                     )
-                    BlixoraStatCard(
-                        label = "ESTRELLAS",
-                        value = "$totalStars/${AdventureLevels.MAX_TOTAL_STARS}",
-                        borderColor = BlixoraGoldBorder,
-                        glowColor = BlixoraGoldMain,
-                        modifier = Modifier.weight(1f)
+                    HomeMetaChip(
+                        label = "Tienda",
+                        icon = Icons.Default.Storefront,
+                        hasBadge = false,
+                        onClick = { showShopDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_shop_button")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(78.dp))
+                    }
 
-                // 3 Stacked Action Buttons
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Primary bright solid gold CTA: MODO CLÁSICO
-                    BlixoraPrimaryGoldButton(
-                        text = "MODO CLÁSICO",
-                        onClick = onStartClassic,
-                        modifier = Modifier
-                            .testTag("play_classic_button")
-                            .fillMaxWidth()
-                            .scale(playPulse)
+                    // Center Cluster: Adaptive Hero Stage (scales with screen height!)
+                    BlixoraHeroStage(
+                        phase = phase,
+                        shimmerX = shimmerX,
+                        amp = animAmp,
+                        stageHeight = heroHeight
                     )
 
-                    // Secondary dark plum + gold border: AVENTURA
-                    BlixoraSecondaryGoldButton(
-                        text = "AVENTURA (Nvl $unlockedLevel/${AdventureLevels.TOTAL_LEVELS})",
-                        icon = Icons.Default.Star,
-                        onClick = onGoToAdventure,
-                        modifier = Modifier
-                            .testTag("play_adventure_button")
-                            .fillMaxWidth()
-                    )
+                    // Bottom Cluster: Stat Cards + Action Buttons + Tagline anchored nicely to bottom
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 10.dp else 14.dp)
+                    ) {
+                        // 3 Stat Cards matching mockup borders (Gold / Purple / Gold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            BlixoraStatCard(
+                                label = "CLÁSICO",
+                                value = classicHighScore.toString(),
+                                borderColor = BlixoraGoldBorder,
+                                glowColor = BlixoraGoldMain,
+                                isTall = isTallHeight,
+                                modifier = Modifier.weight(1f)
+                            )
+                            BlixoraStatCard(
+                                label = "AVENTURA",
+                                value = totalAdventureScore.toString(),
+                                borderColor = BlixoraPurpleBorder,
+                                glowColor = BlixoraMagentaGlow,
+                                isTall = isTallHeight,
+                                modifier = Modifier.weight(1f)
+                            )
+                            BlixoraStatCard(
+                                label = "ESTRELLAS",
+                                value = "$totalStars/${AdventureLevels.MAX_TOTAL_STARS}",
+                                borderColor = BlixoraGoldBorder,
+                                glowColor = BlixoraGoldMain,
+                                isTall = isTallHeight,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
-                    // Secondary dark plum + gold border: SALÓN DE RÉCORDS
-                    BlixoraSecondaryGoldButton(
-                        text = "SALÓN DE RÉCORDS",
-                        icon = Icons.Default.EmojiEvents,
-                        onClick = onGoToRecords,
-                        modifier = Modifier
-                            .testTag("play_records_button")
-                            .fillMaxWidth()
-                    )
-                }
+                        // Action Buttons Stack
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 9.dp else 12.dp)
+                        ) {
+                            if (hasSavedMatch) {
+                                BlixoraMagicPrimaryButton(
+                                    text = "CONTINUAR PARTIDA",
+                                    leadingIcon = Icons.Default.PlayArrow,
+                                    height = primaryBtnHeight,
+                                    fontSize = if (isCompactHeight) 15.sp else 16.sp,
+                                    animationLevel = animationLevel,
+                                    onClick = onContinueSavedGame,
+                                    modifier = Modifier
+                                        .testTag("continue_saved_button")
+                                        .fillMaxWidth()
+                                        .scale(playPulse)
+                                )
+                            }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                            BlixoraMagicPrimaryButton(
+                                text = "MODO CLÁSICO",
+                                leadingIcon = Icons.Default.PlayArrow,
+                                height = primaryBtnHeight,
+                                fontSize = if (isCompactHeight) 16.sp else 18.sp,
+                                animationLevel = animationLevel,
+                                onClick = onStartClassic,
+                                modifier = Modifier
+                                    .testTag("play_classic_button")
+                                    .fillMaxWidth()
+                                    .scale(if (hasSavedMatch) 1f else playPulse)
+                            )
 
-                Text(
-                    text = "¡315 niveles progresivos, combos x2-x10 y ranking global!",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.90f),
-                    textAlign = TextAlign.Center,
-                    style = TextStyle(
-                        shadow = Shadow(
-                            color = BlixoraNightDeep,
-                            offset = Offset(0f, 2f),
-                            blurRadius = 6f
+                            BlixoraMagicSecondaryButton(
+                                text = "AVENTURA (Nvl $unlockedLevel/${AdventureLevels.TOTAL_LEVELS})",
+                                leadingIcon = Icons.Default.Star,
+                                height = secondaryBtnHeight,
+                                borderAccent = BlixoraPurpleBorder,
+                                borderHighlight = BlixoraGoldHighlight,
+                                iconTint = BlixoraGoldBright,
+                                glowColor = BlixoraMagentaGlow,
+                                animationLevel = animationLevel,
+                                onClick = onGoToAdventure,
+                                modifier = Modifier
+                                    .testTag("play_adventure_button")
+                                    .fillMaxWidth()
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                BlixoraMagicSecondaryButton(
+                                    text = if (dailyChallengeCompletedToday) "RETO LISTO" else "RETO DIARIO",
+                                    leadingIcon = if (dailyChallengeCompletedToday) Icons.Default.CheckCircle else Icons.Default.CalendarToday,
+                                    height = rowBtnHeight,
+                                    fontSize = 12.sp,
+                                    borderAccent = if (dailyChallengeCompletedToday) BlixoraCloudGreen else BlixoraGoldHighlight,
+                                    iconTint = if (dailyChallengeCompletedToday) BlixoraCloudGreen else BlixoraGoldBright,
+                                    animationLevel = animationLevel,
+                                    onClick = onStartDailyChallenge,
+                                    modifier = Modifier
+                                        .testTag("play_daily_button")
+                                        .weight(1f)
+                                )
+
+                                BlixoraMagicSecondaryButton(
+                                    text = "RÉCORDS",
+                                    leadingIcon = Icons.Default.EmojiEvents,
+                                    height = rowBtnHeight,
+                                    fontSize = 12.sp,
+                                    animationLevel = animationLevel,
+                                    onClick = onGoToRecords,
+                                    modifier = Modifier
+                                        .testTag("play_records_button")
+                                        .weight(1f)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "¡315 niveles, poderes mágicos, reto diario y ranking global!",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.90f),
+                            textAlign = TextAlign.Center,
+                            style = TextStyle(
+                                shadow = Shadow(
+                                    color = BlixoraNightDeep,
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 6f
+                                )
+                            ),
+                            modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
                         )
-                    )
-                )
-                Spacer(modifier = Modifier.height(6.dp))
+                    }
+                }
             }
+        }
+
+        if (showDailyDialog) {
+            DailyRewardDialog(
+                streakDay = dailyStreakDay,
+                canClaim = canClaimDaily,
+                onClaim = onClaimDailyReward,
+                onDismiss = { showDailyDialog = false }
+            )
+        }
+        if (showMissionsDialog) {
+            MissionsDialog(
+                snapshot = metaSnapshot,
+                claimedMissions = claimedMissions,
+                onClaimMission = onClaimMission,
+                onDismiss = { showMissionsDialog = false }
+            )
+        }
+        if (showShopDialog) {
+            CollectionShopDialog(
+                coins = coins,
+                selectedBlockStyle = selectedBlockStyle,
+                unlockedBlockStyles = unlockedBlockStyles,
+                selectedCharacterSkin = selectedCharacterSkin,
+                unlockedSkins = unlockedSkins,
+                selectedBoardTheme = selectedBoardTheme,
+                unlockedRealms = unlockedRealms,
+                powerUps = powerUps,
+                onSelectOrUnlockBlockStyle = onSelectOrUnlockBlockStyle,
+                onSelectOrUnlockSkin = onSelectOrUnlockSkin,
+                onSelectOrUnlockRealm = onSelectOrUnlockRealm,
+                onBuyPowerUp = onBuyPowerUp,
+                onOpenGiftCode = {
+                    showShopDialog = false
+                    onClearGiftCodeFeedback()
+                    showGiftCodeDialog = true
+                },
+                onDismiss = { showShopDialog = false }
+            )
+        }
+        LaunchedEffect(giftCodeSuccess) {
+            if (giftCodeSuccess) showGiftCodeDialog = false
+        }
+        if (showGiftCodeDialog) {
+            RedeemGiftCodeDialog(
+                isSignedIn = isCloudSignedIn,
+                isRedeeming = isRedeemingGiftCode,
+                feedbackMessage = giftCodeFeedback,
+                isSuccess = giftCodeSuccess,
+                onRedeem = onRedeemGiftCode,
+                onGoToSignIn = onGoToRecords,
+                onDismiss = {
+                    showGiftCodeDialog = false
+                    onClearGiftCodeFeedback()
+                }
+            )
+        }
+
+        rewardToast?.let { toast ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 64.dp)
+                    .zIndex(90f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xEE2B0E4A))
+                    .border(1.5.dp, BlixoraGoldHighlight, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = toast,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Black,
+                    color = BlixoraGoldBright
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeMetaChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    hasBadge: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(BlixoraPlumDark.copy(alpha = 0.90f))
+                .border(1.2.dp, if (hasBadge) BlixoraGoldHighlight else BlixoraPurpleBorder.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (hasBadge) BlixoraGoldHighlight else BlixoraGoldBright,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1
+            )
+        }
+        if (hasBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 2.dp, y = (-2).dp)
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF4D6D))
+                    .border(1.dp, Color.White, CircleShape)
+            )
         }
     }
 }
@@ -378,7 +665,8 @@ fun HomeScreen(
 private fun BlixoraHeroStage(
     phase: Float,
     shimmerX: Float,
-    amp: Float
+    amp: Float,
+    stageHeight: Dp = 322.dp
 ) {
     // Asynchronous smooth hovering motions for witch and wizard
     val witchFloatY = (sin(phase) * 9f * amp).dp
@@ -394,16 +682,19 @@ private fun BlixoraHeroStage(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(322.dp),
+            .height(stageHeight),
         contentAlignment = Alignment.BottomCenter
     ) {
-        val characterSize = (maxWidth * 0.50f).coerceIn(155.dp, 205.dp)
+        val characterByWidth = maxWidth * 0.52f
+        val characterByHeight = stageHeight * 0.66f
+        val characterSize = minOf(characterByWidth, characterByHeight).coerceIn(138.dp, 240.dp)
+        val charTopOffset = (stageHeight * 0.05f).coerceIn(4.dp, 26.dp)
 
         // Witch Girl (Left) — floating gently with pulsing purple staff orb aura
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .offset(x = (-12).dp, y = 24.dp + witchFloatY)
+                .offset(x = (-10).dp, y = charTopOffset + 4.dp + witchFloatY)
                 .size(characterSize)
                 .rotate(witchTilt)
                 .scale(witchScale),
@@ -452,7 +743,7 @@ private fun BlixoraHeroStage(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = 12.dp, y = 18.dp + wizardFloatY)
+                .offset(x = 10.dp, y = charTopOffset + wizardFloatY)
                 .size(characterSize)
                 .rotate(wizardTilt)
                 .scale(wizardScale),
@@ -516,9 +807,10 @@ private fun BlixoraHeroStage(
             phase = phase,
             shimmerX = shimmerX,
             amp = amp,
+            compact = maxWidth < 345.dp || stageHeight < 275.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 0.dp)
+                .padding(bottom = (stageHeight * 0.02f).coerceIn(0.dp, 10.dp))
         )
     }
 }
@@ -528,8 +820,12 @@ private fun BlixoraLogoCrest(
     phase: Float,
     shimmerX: Float,
     amp: Float,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val wordSize = if (compact) 34.sp else 42.sp
+    val oSize = if (compact) 31.dp else 38.dp
+    val boxMinW = if (compact) 244.dp else 278.dp
     val bannerScale = 1f + sin(phase * 1.1f) * 0.015f * amp
     val shimmerBrush = Brush.linearGradient(
         colors = listOf(
@@ -660,7 +956,7 @@ private fun BlixoraLogoCrest(
             // Sculpted Purple & Gold Crest Box
             Box(
                 modifier = Modifier
-                    .widthIn(min = 278.dp, max = 330.dp)
+                    .widthIn(min = boxMinW, max = 330.dp)
                     .shadow(18.dp, RoundedCornerShape(24.dp), spotColor = BlixoraMagentaGlow)
                     .clip(RoundedCornerShape(24.dp))
                     .background(
@@ -699,7 +995,7 @@ private fun BlixoraLogoCrest(
                                         BlixoraGoldDeep
                                     )
                                 ),
-                                fontSize = 42.sp,
+                                fontSize = wordSize,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.5.sp,
                                 shadow = Shadow(
@@ -713,7 +1009,7 @@ private fun BlixoraLogoCrest(
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 1.dp)
-                                .size(38.dp)
+                                .size(oSize)
                                 .shadow(6.dp, CircleShape, spotColor = BlixoraMagentaGlow)
                                 .clip(CircleShape)
                                 .background(
@@ -762,7 +1058,7 @@ private fun BlixoraLogoCrest(
                                         BlixoraGoldDeep
                                     )
                                 ),
-                                fontSize = 42.sp,
+                                fontSize = wordSize,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.5.sp,
                                 shadow = Shadow(
@@ -776,7 +1072,7 @@ private fun BlixoraLogoCrest(
 
                     Spacer(modifier = Modifier.height(2.dp))
 
-                    // Ribbon subtitle: ★ GEM & WOOD PUZZLE ★
+                    // Ribbon subtitle: GEM & WOOD PUZZLE
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -813,30 +1109,47 @@ private fun BlixoraStatCard(
     value: String,
     borderColor: Color,
     glowColor: Color,
+    isTall: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
-            .shadow(10.dp, RoundedCornerShape(16.dp), spotColor = glowColor.copy(alpha = 0.45f))
+            .shadow(10.dp, RoundedCornerShape(16.dp), spotColor = glowColor.copy(alpha = 0.50f))
             .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        BlixoraPlumCard.copy(alpha = 0.90f),
-                        BlixoraPlumDark.copy(alpha = 0.95f)
+                        BlixoraPlumCard.copy(alpha = 0.92f),
+                        BlixoraPlumDark.copy(alpha = 0.97f)
                     )
                 )
             )
-            .border(2.dp, borderColor, RoundedCornerShape(16.dp))
-            .padding(vertical = 13.dp, horizontal = 6.dp),
+            .border(
+                width = 2.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(borderColor.copy(alpha = 0.95f), BlixoraGoldHighlight.copy(alpha = 0.65f), borderColor)
+                ),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .padding(vertical = if (isTall) 16.dp else 13.dp, horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val d = 2.8.dp.toPx()
+            val inset = 2.dp.toPx()
+            listOf(
+                Offset(inset, inset),
+                Offset(size.width - inset, inset)
+            ).forEach { pt ->
+                drawCircle(BlixoraGoldHighlight.copy(alpha = 0.72f), radius = d * 0.6f, center = pt)
+            }
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = label,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.88f),
+                color = Color.White.copy(alpha = 0.90f),
                 letterSpacing = 0.5.sp,
                 maxLines = 1
             )
@@ -852,120 +1165,6 @@ private fun BlixoraStatCard(
     }
 }
 
-@Composable
-private fun BlixoraPrimaryGoldButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .height(58.dp)
-            .shadow(14.dp, RoundedCornerShape(16.dp), spotColor = BlixoraGoldBright)
-            .clip(RoundedCornerShape(16.dp))
-            .background(BlixoraGoldDeep)
-            .padding(bottom = 3.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        BlixoraGoldHighlight,
-                        BlixoraGoldBright,
-                        BlixoraGoldMain
-                    )
-                )
-            )
-            .border(
-                width = 1.5.dp,
-                color = Color.White.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(15.dp)
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(color = BlixoraDarkText.copy(alpha = 0.25f)),
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.PlayArrow,
-                contentDescription = null,
-                tint = BlixoraDarkText,
-                modifier = Modifier.size(28.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = text,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black,
-                color = BlixoraDarkText,
-                letterSpacing = 0.8.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun BlixoraSecondaryGoldButton(
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .height(54.dp)
-            .shadow(10.dp, RoundedCornerShape(16.dp), spotColor = BlixoraNightDeep)
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        BlixoraPlumCard.copy(alpha = 0.94f),
-                        BlixoraPlumDark.copy(alpha = 0.96f)
-                    )
-                )
-            )
-            .border(
-                width = 2.dp,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(BlixoraGoldBorder, BlixoraGoldHighlight, BlixoraGoldBorder)
-                ),
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(color = BlixoraGoldBright.copy(alpha = 0.25f)),
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = BlixoraGoldBright,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                letterSpacing = 0.6.sp
-            )
-        }
-    }
-}
 
 @Composable
 private fun DecorativeFloatingGems(

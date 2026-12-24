@@ -5,11 +5,13 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Pause
@@ -44,6 +46,7 @@ import com.example.model.BoardTheme
 import com.example.model.ComboFeedback
 import com.example.model.GameMode
 import com.example.model.LevelConfig
+import com.example.model.PowerUpType
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 
@@ -62,18 +65,17 @@ fun TopGameHud(
     onMusicToggle: () -> Unit,
     boardTheme: BoardTheme = BoardTheme.MAGIC_CASTLE,
     animationLevel: AnimationLevel = AnimationLevel.FULL,
+    coins: Int = 0,
+    gemGoalCollected: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    val btnBg = boardTheme.panelBottom.copy(alpha = 0.92f)
-    val btnBorder = Brush.linearGradient(
-        colors = listOf(BlixoraGoldHighlight, BlixoraGoldBorder, boardTheme.accent)
-    )
+    val btnBorderColors = listOf(BlixoraGoldHighlight, BlixoraGoldBorder, boardTheme.accent)
     val iconActiveTint = BlixoraGoldBright
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .padding(horizontal = 14.dp, vertical = 4.dp)
     ) {
         // Top control buttons row
         Row(
@@ -82,26 +84,35 @@ fun TopGameHud(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Pause button (keeps M3 48dp minimum touch target)
-            IconButton(
+            BlixoraMagicIconButton(
+                icon = Icons.Default.Pause,
+                contentDescription = "Pausa",
                 onClick = onPauseClick,
-                modifier = Modifier
-                    .testTag("pause_button")
-                    .shadow(6.dp, CircleShape, spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
-                    .clip(CircleShape)
-                    .background(btnBg)
-                    .border(2.dp, btnBorder, CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Pause,
-                    contentDescription = "Pausa",
-                    tint = iconActiveTint,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+                iconTint = iconActiveTint,
+                containerTop = boardTheme.panelTop.copy(alpha = 0.94f),
+                containerBottom = boardTheme.panelBottom.copy(alpha = 0.96f),
+                borderColors = btnBorderColors,
+                glowColor = boardTheme.glowColor,
+                animationLevel = animationLevel,
+                modifier = Modifier.testTag("pause_button")
+            )
 
-            // Streak Flame badge if active
+            // Center status badge: combo streak OR compact coin wallet pill
             if (comboStreak > 0) {
                 StreakFlameBadge(comboStreak = comboStreak)
+            } else {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(boardTheme.panelBottom.copy(alpha = 0.90f))
+                        .border(1.4.dp, BlixoraGoldHighlight.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    BlixoraCoinIcon(size = 17.dp)
+                    Text("$coins", fontSize = 13.sp, fontWeight = FontWeight.Black, color = BlixoraGoldBright)
+                }
             }
 
             // Audio toggles (keep M3 48dp minimum touch targets)
@@ -109,39 +120,33 @@ fun TopGameHud(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
+                BlixoraMagicIconButton(
+                    icon = if (musicEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
+                    contentDescription = if (musicEnabled) "Silenciar música" else "Activar música",
                     onClick = onMusicToggle,
-                    modifier = Modifier
-                        .testTag("music_toggle_button")
-                        .shadow(6.dp, CircleShape, spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
-                        .clip(CircleShape)
-                        .background(btnBg)
-                        .border(2.dp, btnBorder, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = if (musicEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
-                        contentDescription = if (musicEnabled) "Silenciar música" else "Activar música",
-                        tint = if (musicEnabled) iconActiveTint else WoodTextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                    iconSize = 22.dp,
+                    iconTint = if (musicEnabled) iconActiveTint else WoodTextSecondary,
+                    containerTop = boardTheme.panelTop.copy(alpha = 0.94f),
+                    containerBottom = boardTheme.panelBottom.copy(alpha = 0.96f),
+                    borderColors = btnBorderColors,
+                    glowColor = boardTheme.glowColor,
+                    animationLevel = animationLevel,
+                    modifier = Modifier.testTag("music_toggle_button")
+                )
 
-                IconButton(
+                BlixoraMagicIconButton(
+                    icon = if (soundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeMute,
+                    contentDescription = if (soundEnabled) "Silenciar efectos" else "Activar efectos",
                     onClick = onSoundToggle,
-                    modifier = Modifier
-                        .testTag("sound_toggle_button")
-                        .shadow(6.dp, CircleShape, spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
-                        .clip(CircleShape)
-                        .background(btnBg)
-                        .border(2.dp, btnBorder, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = if (soundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeMute,
-                        contentDescription = if (soundEnabled) "Silenciar efectos" else "Activar efectos",
-                        tint = if (soundEnabled) iconActiveTint else WoodTextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                    iconSize = 22.dp,
+                    iconTint = if (soundEnabled) iconActiveTint else WoodTextSecondary,
+                    containerTop = boardTheme.panelTop.copy(alpha = 0.94f),
+                    containerBottom = boardTheme.panelBottom.copy(alpha = 0.96f),
+                    borderColors = btnBorderColors,
+                    glowColor = boardTheme.glowColor,
+                    animationLevel = animationLevel,
+                    modifier = Modifier.testTag("sound_toggle_button")
+                )
             }
         }
 
@@ -156,13 +161,14 @@ fun TopGameHud(
                     boardTheme = boardTheme
                 )
             }
-            is GameMode.Adventure -> {
+            is GameMode.Adventure, is GameMode.DailyChallenge -> {
                 if (levelConfig != null) {
                     AdventureScoreHeader(
                         levelConfig = levelConfig,
                         currentScore = score,
                         levelHighScore = highScore,
                         movesLeft = movesLeft,
+                        gemGoalCollected = gemGoalCollected,
                         boardTheme = boardTheme,
                         animationLevel = animationLevel
                     )
@@ -256,6 +262,7 @@ private fun AdventureScoreHeader(
     currentScore: Int,
     levelHighScore: Int,
     movesLeft: Int?,
+    gemGoalCollected: Int,
     boardTheme: BoardTheme,
     animationLevel: AnimationLevel
 ) {
@@ -390,6 +397,28 @@ private fun AdventureScoreHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                levelConfig.gemGoal?.let { (gem, goalCount) ->
+                    val done = gemGoalCollected >= goalCount
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (done) Color(0xFF1A5A3E) else gem.shadowColor.copy(alpha = 0.85f))
+                            .border(1.dp, if (done) BlixoraCloudGreen else gem.highlightColor, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        GemBlock(gemType = gem, size = 14.dp)
+                        Text(
+                            text = "${gemGoalCollected.coerceAtMost(goalCount)}/$goalCount",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
+                        )
+                    }
                 }
 
                 if (movesLeft != null) {
@@ -562,12 +591,20 @@ private fun AdventureScoreHeader(
                         fontWeight = FontWeight.ExtraBold,
                         color = if (rawProgress >= 1f) BlixoraGoldBright else Color.White
                     )
-                    Text(
-                        text = if (isBeatingBest) "★ ¡Nuevo récord de nivel: $displayBest!" else "Récord del nivel: $displayBest pts",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isBeatingBest) boardTheme.accent else Color.White.copy(alpha = 0.74f)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        if (isBeatingBest) {
+                            BlixoraStarIcon(size = 12.dp)
+                        }
+                        Text(
+                            text = if (isBeatingBest) "¡Nuevo récord de nivel: $displayBest!" else "Récord del nivel: $displayBest pts",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isBeatingBest) boardTheme.accent else Color.White.copy(alpha = 0.74f)
+                        )
+                    }
                 }
 
                 // 3 animated glowing stars indicator
@@ -671,7 +708,7 @@ fun StreakFlameBadge(comboStreak: Int) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(text = "🔥", fontSize = 16.sp)
+            BlixoraFlameIcon(size = 20.dp)
             Text(
                 text = "RACHA x$comboStreak",
                 fontSize = 13.sp,
@@ -730,6 +767,116 @@ fun ComboBannerOverlay(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact active power-up action bar docked neatly between the board and piece tray.
+ * Shows Hammer, 3x3 Bomb, Row Ray, and Reroll with live inventory badges and armed cancel pill.
+ */
+@Composable
+fun PowerUpActionBar(
+    powerUps: Map<PowerUpType, Int>,
+    activePowerUp: PowerUpType?,
+    boardTheme: BoardTheme,
+    onPowerUpClick: (PowerUpType) -> Unit,
+    onCancelArmed: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (activePowerUp != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF421A5E).copy(alpha = 0.95f))
+                    .border(1.5.dp, BlixoraGoldHighlight, RoundedCornerShape(14.dp))
+                    .clickable { onCancelArmed() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    PowerUpArtIcon(type = activePowerUp, size = 20.dp)
+                    Text(
+                        text = "Toca una casilla para usar ${activePowerUp.label}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        color = BlixoraGoldHighlight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cancelar poder",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PowerUpType.entries.forEach { type ->
+                val count = powerUps[type] ?: 0
+                val armed = activePowerUp == type
+                val enabled = count > 0 || armed
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("powerup_btn_${type.name.lowercase()}")
+                        .heightIn(min = 42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            when {
+                                armed -> BlixoraGoldMain
+                                enabled -> boardTheme.panelTop.copy(alpha = 0.92f)
+                                else -> boardTheme.panelBottom.copy(alpha = 0.60f)
+                            }
+                        )
+                        .border(
+                            width = if (armed) 2.dp else 1.2.dp,
+                            color = when {
+                                armed -> Color.White
+                                enabled -> boardTheme.accent.copy(alpha = 0.8f)
+                                else -> Color.White.copy(alpha = 0.16f)
+                            },
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        .clickable(enabled = enabled) { onPowerUpClick(type) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    PowerUpArtIcon(
+                        type = type,
+                        size = 24.dp,
+                        alpha = if (enabled) 1f else 0.38f
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "$count",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black,
+                        color = if (armed) BlixoraDarkText else if (enabled) BlixoraGoldBright else Color.White.copy(alpha = 0.4f)
                     )
                 }
             }

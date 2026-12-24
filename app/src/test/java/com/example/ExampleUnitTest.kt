@@ -125,4 +125,111 @@ class ExampleUnitTest {
     val score = BoardLogic.calculatePlacementScore(piece)
     assertEquals(0, score)
   }
+
+  @Test
+  fun testPieceRotationClockwise() {
+    val barH = BlockPiece(
+      matrix = listOf(listOf(true, true, true)),
+      gemType = GemType.TOPAZ
+    )
+    val barV = BoardLogic.rotatePieceClockwise(barH)
+    assertEquals(3, barV.rows)
+    assertEquals(1, barV.cols)
+    assertTrue(barV.matrix.all { it[0] })
+
+    // Rotating an L-piece 4 times returns the original matrix
+    val lPiece = BlockPiece(
+      matrix = listOf(
+        listOf(true, false),
+        listOf(true, true)
+      ),
+      gemType = GemType.AMETHYST
+    )
+    var rotated = lPiece
+    repeat(4) { rotated = BoardLogic.rotatePieceClockwise(rotated) }
+    assertEquals(lPiece.matrix, rotated.matrix)
+  }
+
+  @Test
+  fun testDoubleLayerIceAndCoinsInLineClear() {
+    var board = BoardLogic.createInitialBoard(
+      rows = 8,
+      cols = 8,
+      doubleIceCoords = listOf(0 to 0),
+      coinCoords = listOf(0 to 1),
+      bombCoords = listOf(Triple(0, 2, 5))
+    )
+    val dot = BlockPiece(matrix = listOf(listOf(true)), gemType = GemType.SAPPHIRE)
+    for (c in 0 until 8) {
+      if (!board[0][c].occupied) {
+        board = BoardLogic.placePiece(board, dot, 0, c)
+      }
+    }
+
+    val (fullRows, fullCols) = BoardLogic.detectFullLines(board)
+    assertEquals(listOf(0), fullRows)
+
+    val outcome = BoardLogic.clearLinesDetailed(board, fullRows, fullCols)
+    assertEquals(1, outcome.coinsCollected)
+    assertEquals(1, outcome.iceBroken)
+    assertEquals(1, outcome.bombsDefused)
+    // Double-layer ice should crack down to 1 layer and stay occupied until cleared again
+    assertTrue(outcome.board[0][0].occupied)
+    assertEquals(1, outcome.board[0][0].iceLayers)
+    // Coin cell and bomb cell clear cleanly
+    assertFalse(outcome.board[0][1].occupied)
+    assertFalse(outcome.board[0][2].occupied)
+    assertNull(outcome.board[0][2].bombCountdown)
+  }
+
+  @Test
+  fun testPowerUpsHammerBombRowRayAndBombTick() {
+    var board = BoardLogic.createInitialBoard(
+      rows = 8,
+      cols = 8,
+      coinCoords = listOf(2 to 2),
+      bombCoords = listOf(Triple(3, 3, 2))
+    )
+    val dot = BlockPiece(matrix = listOf(listOf(true)), gemType = GemType.RUBY)
+    board = BoardLogic.placePiece(board, dot, 1, 1)
+    board = BoardLogic.placePiece(board, dot, 5, 0)
+    board = BoardLogic.placePiece(board, dot, 5, 7)
+
+    // Hammer clears target cell
+    val hammerRes = BoardLogic.applyHammer(board, 1, 1)
+    assertFalse(hammerRes.board[1][1].occupied)
+
+    // Bomb clears 3x3 area including coin and countdown bomb
+    val bombRes = BoardLogic.applyBomb(hammerRes.board, 2, 2)
+    assertEquals(1, bombRes.coinsCollected)
+    assertEquals(1, bombRes.bombsDefused)
+    assertFalse(bombRes.board[3][3].occupied)
+
+    // Row Ray clears entire row 5
+    val rayRes = BoardLogic.applyRowRay(bombRes.board, 5)
+    assertTrue(rayRes.board[5].all { !it.occupied })
+
+    // Countdown bomb is safely clamped to at least 3 turns and explodes on the 3rd tick
+    val bombBoard = BoardLogic.createInitialBoard(8, 8, bombCoords = listOf(Triple(4, 4, 1)))
+    assertEquals(3, bombBoard[4][4].bombCountdown)
+    val tick1 = BoardLogic.tickCountdownBombs(bombBoard)
+    assertEquals(0, tick1.explodedCount)
+    val tick2 = BoardLogic.tickCountdownBombs(tick1.board)
+    assertEquals(0, tick2.explodedCount)
+    val tick3 = BoardLogic.tickCountdownBombs(tick2.board)
+    assertEquals(1, tick3.explodedCount)
+  }
+
+  @Test
+  fun testDailyChallengeDeterminism() {
+    val dayA1 = com.example.engine.AdventureLevels.buildDailyChallengeLevel(20500L)
+    val dayA2 = com.example.engine.AdventureLevels.buildDailyChallengeLevel(20500L)
+    val dayB = com.example.engine.AdventureLevels.buildDailyChallengeLevel(20501L)
+
+    assertEquals(dayA1.rows, dayA2.rows)
+    assertEquals(dayA1.targetScore, dayA2.targetScore)
+    assertEquals(dayA1.dailyRealm, dayA2.dailyRealm)
+    assertEquals(dayA1.initialObstacles, dayA2.initialObstacles)
+    assertTrue(dayA1.dailyRealm != dayB.dailyRealm || dayA1.targetScore != dayB.targetScore || dayA1.initialObstacles != dayB.initialObstacles)
+  }
 }

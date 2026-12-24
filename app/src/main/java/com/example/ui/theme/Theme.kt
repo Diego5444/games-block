@@ -1,12 +1,11 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val BlockBlastColorScheme = darkColorScheme(
+private val BlixoraColorScheme = darkColorScheme(
     primary = WoodGoldAccent,
     onPrimary = Color(0xFF26150D),
     secondary = SapphireHighlight,
@@ -23,21 +22,12 @@ private val BlockBlastColorScheme = darkColorScheme(
 )
 
 @Composable
-fun BlockBlastTheme(
+fun BlixoraTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = BlockBlastColorScheme,
+        colorScheme = BlixoraColorScheme,
         typography = Typography,
         content = content
     )
-}
-
-@Composable
-fun MyApplicationTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    BlockBlastTheme(content = content)
 }

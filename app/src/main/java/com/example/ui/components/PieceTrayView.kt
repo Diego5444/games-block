@@ -3,10 +3,17 @@ package com.example.ui.components
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,14 +36,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.BlockPiece
+import com.example.model.BlockStyle
 import com.example.model.BoardTheme
 import com.example.ui.theme.*
 
 /**
- * PieceTrayView renders the 3 available polyomino pieces in the waiting area.
- * Uses an ultra-responsive custom pointer gesture loop with exact root coordinates
- * and rememberUpdatedState callbacks so pickup is instantaneous and release always
- * drops at the exact final finger position.
+ * PieceTrayView renders the 3 available polyomino pieces plus a Hold/Reserva pedestal
+ * and a 90° clockwise Rotate control for the selected piece.
  */
 @Composable
 fun PieceTrayView(
@@ -48,6 +54,10 @@ fun PieceTrayView(
     onDragMove: (index: Int, dragPositionInRoot: Offset) -> Unit,
     onDragRelease: (index: Int, finalPositionInRoot: Offset?) -> Unit,
     boardTheme: BoardTheme = BoardTheme.MAGIC_CASTLE,
+    blockStyle: BlockStyle = BlockStyle.CARTOON_GEM,
+    holdPiece: BlockPiece? = null,
+    onHoldSlotClick: () -> Unit = {},
+    onRotatePiece: (index: Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val trayColors = listOf(
@@ -66,7 +76,7 @@ fun PieceTrayView(
         modifier = modifier
             .testTag("piece_tray_view")
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .shadow(12.dp, RoundedCornerShape(20.dp), spotColor = boardTheme.glowColor.copy(alpha = 0.45f))
             .clip(RoundedCornerShape(20.dp))
             .background(brush = Brush.verticalGradient(colors = trayColors))
@@ -75,36 +85,129 @@ fun PieceTrayView(
                 brush = Brush.horizontalGradient(colors = trayBorderColors),
                 shape = RoundedCornerShape(20.dp)
             )
-            .padding(vertical = 10.dp, horizontal = 6.dp),
+            .padding(vertical = 8.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = if (selectedTrayIndex != null) {
-                    "Toca una casilla vacía en el tablero para colocar"
-                } else {
-                    "Arrastra o toca una pieza para colocarla"
-                },
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selectedTrayIndex != null) boardTheme.accent else Color.White.copy(alpha = 0.92f),
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (selectedTrayIndex != null) {
+                        "Toca el tablero o gira la pieza"
+                    } else {
+                        "Arrastra o toca una pieza"
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selectedTrayIndex != null) boardTheme.accent else Color.White.copy(alpha = 0.92f)
+                )
+
+                // Rotate 90° control (48dp accessible hit area)
+                val canRotate = selectedTrayIndex != null && trayPieces.getOrNull(selectedTrayIndex) != null
+                Surface(
+                    onClick = { if (canRotate) onRotatePiece(selectedTrayIndex!!) },
+                    enabled = canRotate,
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (canRotate) boardTheme.accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.06f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.2.dp,
+                        color = if (canRotate) boardTheme.accent else Color.White.copy(alpha = 0.16f)
+                    ),
+                    modifier = Modifier
+                        .testTag("rotate_piece_button")
+                        .heightIn(min = 32.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RotateRight,
+                            contentDescription = "Girar pieza 90 grados",
+                            tint = if (canRotate) BlixoraGoldHighlight else Color.White.copy(alpha = 0.4f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Girar",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (canRotate) Color.White else Color.White.copy(alpha = 0.4f)
+                        )
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Hold / Reserva slot on the far left
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(end = 4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .testTag("hold_piece_slot")
+                            .size(62.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(boardTheme.cellEmpty.copy(alpha = 0.85f))
+                            .border(
+                                width = 1.8.dp,
+                                color = if (holdPiece != null) BlixoraGoldMain else boardTheme.accent.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onHoldSlotClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (holdPiece != null) {
+                            PieceGrid(
+                                piece = holdPiece,
+                                blockSize = 13.dp,
+                                blockStyle = blockStyle
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Bookmark,
+                                contentDescription = "Guardar pieza en reserva",
+                                tint = boardTheme.accent.copy(alpha = 0.55f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (holdPiece != null) "Usar" else "Reserva",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (holdPiece != null) BlixoraGoldHighlight else Color.White.copy(alpha = 0.65f),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+
+                // Vertical subtle divider
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(66.dp)
+                        .background(boardTheme.accent.copy(alpha = 0.30f))
+                )
+
                 trayPieces.forEachIndexed { index, piece ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(98.dp)
-                            .padding(4.dp),
+                            .height(92.dp)
+                            .padding(3.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         if (piece != null) {
@@ -114,6 +217,7 @@ fun PieceTrayView(
                                 isSelected = selectedTrayIndex == index,
                                 isDragging = activeDragIndex == index,
                                 boardTheme = boardTheme,
+                                blockStyle = blockStyle,
                                 onSelect = { onPieceSelect(index) },
                                 onDragStart = { pos -> onDragStart(index, pos) },
                                 onDragMove = { pos -> onDragMove(index, pos) },
@@ -122,10 +226,10 @@ fun PieceTrayView(
                         } else {
                             Box(
                                 modifier = Modifier
-                                    .size(72.dp)
+                                    .size(66.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(boardTheme.cellEmpty.copy(alpha = 0.50f))
-                                    .border(1.dp, boardTheme.cellBorder.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .background(boardTheme.cellEmpty.copy(alpha = 0.45f))
+                                    .border(1.dp, boardTheme.cellBorder.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                             )
                         }
                     }
@@ -142,6 +246,7 @@ private fun TraySlotItem(
     isSelected: Boolean,
     isDragging: Boolean,
     boardTheme: BoardTheme,
+    blockStyle: BlockStyle,
     onSelect: () -> Unit,
     onDragStart: (touchInRoot: Offset) -> Unit,
     onDragMove: (touchInRoot: Offset) -> Unit,
@@ -196,7 +301,6 @@ private fun TraySlotItem(
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
 
                         if (!change.pressed) {
-                            // Pointer lifted: drop synchronously at exact last finger coordinate
                             lastRootPos = currentOrigin + change.position
                             if (dragging) {
                                 change.consume()
@@ -227,7 +331,8 @@ private fun TraySlotItem(
     ) {
         PieceGrid(
             piece = piece,
-            blockSize = 22.dp,
+            blockSize = 19.dp,
+            blockStyle = blockStyle,
             modifier = Modifier.testTag("piece_tray_item_$index")
         )
     }
@@ -237,6 +342,7 @@ private fun TraySlotItem(
 fun PieceGrid(
     piece: BlockPiece,
     blockSize: Dp = 22.dp,
+    blockStyle: BlockStyle = BlockStyle.CARTOON_GEM,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -249,7 +355,8 @@ fun PieceGrid(
                     if (piece.matrix[r][c]) {
                         GemBlock(
                             gemType = piece.gemType,
-                            size = blockSize
+                            size = blockSize,
+                            blockStyle = blockStyle
                         )
                     } else {
                         Spacer(modifier = Modifier.size(blockSize))

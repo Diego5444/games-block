@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AnimationLevel
 import com.example.model.BoardTheme
+import com.example.model.CharacterSkin
+import com.example.model.RoundOutcome
 import com.example.ui.theme.BlixoraGoldBright
 import com.example.ui.theme.BlixoraGoldHighlight
 import com.example.ui.theme.BlixoraGoldMain
@@ -523,6 +525,8 @@ fun MagicCastleBackdrop(
 fun MagicCastleDuelStage(
     spellDuelEventId: Int,
     animationLevel: AnimationLevel = AnimationLevel.FULL,
+    characterSkin: CharacterSkin = CharacterSkin.CLASSIC,
+    roundOutcome: RoundOutcome = RoundOutcome.PLAYING,
     modifier: Modifier = Modifier
 ) {
     val idleLoop = rememberInfiniteTransition(label = "duel_idle_loop")
@@ -681,6 +685,33 @@ fun MagicCastleDuelStage(
         }
     }
 
+    // Override motion during dramatic Victory / Defeat finale!
+    if (roundOutcome == RoundOutcome.VICTORY) {
+        val jumpW = kotlin.math.abs(sin(idlePhase * 3.2f)) * 18f
+        val jumpZ = kotlin.math.abs(sin(idlePhase * 3.2f + 0.8f)) * 18f
+        witchY = -jumpW
+        witchRot = sin(idlePhase * 3.2f) * 9f
+        witchScale = 1.08f
+        wizardY = -jumpZ
+        wizardRot = -sin(idlePhase * 3.2f) * 9f
+        wizardScale = 1.08f
+        wizardHappy = 1f
+    } else if (roundOutcome == RoundOutcome.DEFEAT) {
+        witchY = 10f
+        witchRot = -11f + sin(idlePhase * 5f) * 2.5f
+        witchScale = 0.94f
+        wizardY = 10f
+        wizardRot = 11f - sin(idlePhase * 5f) * 2.5f
+        wizardScale = 0.94f
+    }
+
+    val skinFilter = characterSkin.tintColor?.let { tint ->
+        ColorFilter.tint(
+            color = tint.copy(alpha = characterSkin.tintAlpha),
+            blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
+        )
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -742,6 +773,10 @@ fun MagicCastleDuelStage(
                 contentDescription = "Brujita de Blixora",
                 contentScale = ContentScale.Fit,
                 colorFilter = when {
+                    roundOutcome == RoundOutcome.DEFEAT -> ColorFilter.tint(
+                        Color(0xFF45638F).copy(alpha = 0.34f),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
+                    )
                     witchHitFlash > 0.25f -> ColorFilter.tint(
                         Color(0xFFFFEE99).copy(alpha = witchHitFlash * 0.55f),
                         blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
@@ -750,7 +785,7 @@ fun MagicCastleDuelStage(
                         Color(0xFF8B3FE8).copy(alpha = witchResentful * 0.24f),
                         blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
                     )
-                    else -> null
+                    else -> skinFilter
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -832,6 +867,12 @@ fun MagicCastleDuelStage(
                 painter = painterResource(id = R.drawable.char_blixora_wizard),
                 contentDescription = "Brujito de Blixora",
                 contentScale = ContentScale.Fit,
+                colorFilter = if (roundOutcome == RoundOutcome.DEFEAT) {
+                    ColorFilter.tint(
+                        Color(0xFF45638F).copy(alpha = 0.34f),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
+                    )
+                } else skinFilter,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -841,6 +882,8 @@ fun MagicCastleDuelStage(
         AnimatedMagicCat(
             spellDuelEventId = spellDuelEventId,
             animationLevel = animationLevel,
+            characterSkin = characterSkin,
+            roundOutcome = roundOutcome,
             catSize = 58.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -962,6 +1005,8 @@ fun MagicCastleDuelStage(
 fun AnimatedMagicCat(
     spellDuelEventId: Int,
     animationLevel: AnimationLevel = AnimationLevel.FULL,
+    characterSkin: CharacterSkin = CharacterSkin.CLASSIC,
+    roundOutcome: RoundOutcome = RoundOutcome.PLAYING,
     catSize: Dp = 58.dp,
     modifier: Modifier = Modifier
 ) {
@@ -996,14 +1041,25 @@ fun AnimatedMagicCat(
     val breathScaleX = 1f - sin(phase * 1.4f) * 0.018f * amp
     val tiltDeg = sin(phase * 0.9f) * 3.8f * amp + sin(hopProgress * 2f * PI.toFloat()) * 8f
 
+    val outcomeBounceY = when (roundOutcome) {
+        RoundOutcome.VICTORY -> -kotlin.math.abs(sin(phase * 3.4f)) * 14f
+        RoundOutcome.DEFEAT -> 6f
+        RoundOutcome.PLAYING -> 0f
+    }
+    val outcomeTilt = when (roundOutcome) {
+        RoundOutcome.VICTORY -> sin(phase * 3.4f) * 10f
+        RoundOutcome.DEFEAT -> -10f + sin(phase * 4.5f) * 2.2f
+        RoundOutcome.PLAYING -> 0f
+    }
+
     Box(
         modifier = modifier
             .size(catSize)
-            .offset(y = hopOffsetY.dp)
+            .offset(y = (hopOffsetY + outcomeBounceY).dp)
             .graphicsLayer {
                 scaleX = breathScaleX
                 scaleY = breathScaleY
-                rotationZ = tiltDeg
+                rotationZ = tiltDeg + outcomeTilt
             },
         contentAlignment = Alignment.Center
     ) {
@@ -1012,7 +1068,7 @@ fun AnimatedMagicCat(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        BlixoraGoldHighlight.copy(alpha = auraAlpha),
+                        characterSkin.auraColor.copy(alpha = auraAlpha),
                         BlixoraMagentaGlow.copy(alpha = auraAlpha * 0.45f),
                         Color.Transparent
                     ),
@@ -1024,8 +1080,8 @@ fun AnimatedMagicCat(
             )
 
             // Happy bell sparkle burst when a line is cleared
-            if (hopProgress > 0.05f) {
-                val sparkAlpha = sin(hopProgress * PI.toFloat()).coerceIn(0f, 1f)
+            if (hopProgress > 0.05f || roundOutcome == RoundOutcome.VICTORY) {
+                val sparkAlpha = if (roundOutcome == RoundOutcome.VICTORY) 0.95f else sin(hopProgress * PI.toFloat()).coerceIn(0f, 1f)
                 drawTinySparkle(
                     center = Offset(size.width * 0.78f, size.height * 0.20f),
                     radius = 10f * sparkAlpha,
@@ -1038,6 +1094,17 @@ fun AnimatedMagicCat(
             painter = painterResource(id = R.drawable.char_blixora_cat),
             contentDescription = "Gatico mágico de Blixora",
             contentScale = ContentScale.Fit,
+            colorFilter = when {
+                roundOutcome == RoundOutcome.DEFEAT -> ColorFilter.tint(
+                    Color(0xFF45638F).copy(alpha = 0.34f),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
+                )
+                characterSkin.tintColor != null -> ColorFilter.tint(
+                    characterSkin.tintColor.copy(alpha = characterSkin.tintAlpha),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
+                )
+                else -> null
+            },
             modifier = Modifier.fillMaxSize()
         )
     }

@@ -38,6 +38,7 @@ class BackgroundMusicPlayer(context: Context) {
     private var isAppInForeground: Boolean = false
     private var currentMood: PlaybackMood = PlaybackMood.MENU
     private var currentVolume: Float = 0f
+    private var currentPitch: Float = 1.0f
     private var isTemporarilyDucked: Boolean = false
     private var isReleased: Boolean = false
 
@@ -115,6 +116,25 @@ class BackgroundMusicPlayer(context: Context) {
         syncPlaybackState()
     }
 
+    fun setRealmPitch(pitch: Float) {
+        val clamped = pitch.coerceIn(0.84f, 1.18f)
+        currentPitch = clamped
+        val player = mediaPlayer ?: return
+        if (!player.isPlaying) return
+        applyPitchSafe(player, clamped)
+    }
+
+    private fun applyPitchSafe(player: MediaPlayer, pitch: Float) {
+        try {
+            val params = player.playbackParams
+            params.setPitch(pitch)
+            params.setSpeed(1.0f)
+            player.playbackParams = params
+        } catch (_: Exception) {
+            // Some emulators/ROMs disallow runtime pitch shifting; fail silently.
+        }
+    }
+
     fun onAppForeground() {
         isAppInForeground = true
         syncPlaybackState()
@@ -172,6 +192,7 @@ class BackgroundMusicPlayer(context: Context) {
             if (!player.isPlaying) {
                 player.setVolume(currentVolume, currentVolume)
                 player.start()
+                applyPitchSafe(player, currentPitch)
             }
             rampVolumeTo(targetVolume(), durationMs = FADE_DURATION_MS)
         } catch (e: Exception) {

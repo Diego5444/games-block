@@ -32,6 +32,13 @@ class SoundEffects(context: Context) {
     private var comboId: Int = 0
     private var levelWinId: Int = 0
     private var gameOverId: Int = 0
+    private var hammerId: Int = 0
+    private var bombId: Int = 0
+    private var rowRayId: Int = 0
+    private var coinId: Int = 0
+    private var rotateId: Int = 0
+    private var iceCrackId: Int = 0
+    private var tapId: Int = 0
 
     @Volatile
     private var isReleased = false
@@ -60,20 +67,27 @@ class SoundEffects(context: Context) {
                 .build()
 
             val pool = SoundPool.Builder()
-                .setMaxStreams(8)
+                .setMaxStreams(10)
                 .setAudioAttributes(attrs)
                 .build()
             soundPool = pool
 
             scope.launch {
                 try {
-                    val dir = File(appContext.cacheDir, "sfx_v2").apply { mkdirs() }
+                    val dir = File(appContext.cacheDir, "sfx_v3").apply { mkdirs() }
                     val pickupFile = File(dir, "pickup.wav")
                     val placeFile = File(dir, "place.wav")
                     val clearFile = File(dir, "line_clear.wav")
                     val comboFile = File(dir, "combo.wav")
                     val winFile = File(dir, "level_win.wav")
                     val overFile = File(dir, "game_over.wav")
+                    val hammerFile = File(dir, "hammer.wav")
+                    val bombFile = File(dir, "bomb.wav")
+                    val rayFile = File(dir, "row_ray.wav")
+                    val coinFile = File(dir, "coin.wav")
+                    val rotateFile = File(dir, "rotate.wav")
+                    val iceFile = File(dir, "ice_crack.wav")
+                    val tapFile = File(dir, "tap.wav")
 
                     if (!pickupFile.exists()) AudioSynth.writePickupWav(pickupFile)
                     if (!placeFile.exists()) AudioSynth.writePlaceWav(placeFile)
@@ -81,6 +95,13 @@ class SoundEffects(context: Context) {
                     if (!comboFile.exists()) AudioSynth.writeComboWav(comboFile)
                     if (!winFile.exists()) AudioSynth.writeLevelWinWav(winFile)
                     if (!overFile.exists()) AudioSynth.writeGameOverWav(overFile)
+                    if (!hammerFile.exists()) AudioSynth.writeHammerWav(hammerFile)
+                    if (!bombFile.exists()) AudioSynth.writeBombWav(bombFile)
+                    if (!rayFile.exists()) AudioSynth.writeRowRayWav(rayFile)
+                    if (!coinFile.exists()) AudioSynth.writeCoinWav(coinFile)
+                    if (!rotateFile.exists()) AudioSynth.writeRotateWav(rotateFile)
+                    if (!iceFile.exists()) AudioSynth.writeIceCrackWav(iceFile)
+                    if (!tapFile.exists()) AudioSynth.writeTapWav(tapFile)
 
                     if (isReleased) return@launch
                     pickupId = pool.load(pickupFile.absolutePath, 1)
@@ -89,6 +110,13 @@ class SoundEffects(context: Context) {
                     comboId = pool.load(comboFile.absolutePath, 1)
                     levelWinId = pool.load(winFile.absolutePath, 1)
                     gameOverId = pool.load(overFile.absolutePath, 1)
+                    hammerId = pool.load(hammerFile.absolutePath, 1)
+                    bombId = pool.load(bombFile.absolutePath, 1)
+                    rowRayId = pool.load(rayFile.absolutePath, 1)
+                    coinId = pool.load(coinFile.absolutePath, 1)
+                    rotateId = pool.load(rotateFile.absolutePath, 1)
+                    iceCrackId = pool.load(iceFile.absolutePath, 1)
+                    tapId = pool.load(tapFile.absolutePath, 1)
                 } catch (e: Exception) {
                     Log.w("SoundEffects", "Failed to synthesize audio cache: ${e.message}")
                 }
@@ -142,6 +170,40 @@ class SoundEffects(context: Context) {
             safePlay(gameOverId, volume = 0.82f, rate = 1.0f)
         }
         vibrate(hapticEnabled, millis = 75, amplitude = 130)
+    }
+
+    fun playHammer(soundEnabled: Boolean, hapticEnabled: Boolean) {
+        if (soundEnabled && hammerId != 0) safePlay(hammerId, volume = 0.92f, rate = 0.98f + Random.nextFloat() * 0.08f)
+        vibrate(hapticEnabled, millis = 42, amplitude = 185)
+    }
+
+    fun playBomb(soundEnabled: Boolean, hapticEnabled: Boolean) {
+        if (soundEnabled && bombId != 0) safePlay(bombId, volume = 0.96f, rate = 1.0f)
+        vibratePattern(hapticEnabled, longArrayOf(0, 55, 30, 70), intArrayOf(0, 230, 0, 160))
+    }
+
+    fun playRowRay(soundEnabled: Boolean, hapticEnabled: Boolean) {
+        if (soundEnabled && rowRayId != 0) safePlay(rowRayId, volume = 0.90f, rate = 1.0f)
+        vibratePattern(hapticEnabled, longArrayOf(0, 25, 20, 45), intArrayOf(0, 160, 0, 210))
+    }
+
+    fun playCoin(soundEnabled: Boolean, hapticEnabled: Boolean) {
+        if (soundEnabled && coinId != 0) safePlay(coinId, volume = 0.82f, rate = 0.98f + Random.nextFloat() * 0.12f)
+        vibrate(hapticEnabled, millis = 18, amplitude = 95)
+    }
+
+    fun playRotate(soundEnabled: Boolean, hapticEnabled: Boolean) {
+        if (soundEnabled && rotateId != 0) safePlay(rotateId, volume = 0.72f, rate = 1.0f)
+        vibrate(hapticEnabled, millis = 12, amplitude = 75)
+    }
+
+    fun playIceCrack(soundEnabled: Boolean, hapticEnabled: Boolean) {
+        if (soundEnabled && iceCrackId != 0) safePlay(iceCrackId, volume = 0.84f, rate = 0.95f + Random.nextFloat() * 0.12f)
+        vibrate(hapticEnabled, millis = 20, amplitude = 125)
+    }
+
+    fun playButtonTap(soundEnabled: Boolean) {
+        if (soundEnabled && tapId != 0) safePlay(tapId, volume = 0.55f, rate = 1.0f)
     }
 
     private fun safePlay(soundId: Int, volume: Float, rate: Float) {

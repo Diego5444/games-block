@@ -63,10 +63,10 @@ data class LeaderboardEntryDoc(
 
 /**
  * Full structured game state persisted inside the app's internal data directory:
- * context.filesDir/block_blast_data.json
+ * context.filesDir/blixora_data.json
  */
 data class LocalGameData(
-    val schemaVersion: Int = 2,
+    val schemaVersion: Int = 3,
     val playerAlias: String = "",
     val classicHighScore: Int = 0,
     val unlockedLevel: Int = 1,
@@ -88,10 +88,39 @@ data class LocalGameData(
     val cloudLeaderboardPublic: Boolean = true,
     val autoCloudSync: Boolean = true,
     val lastLocalSaveEpochMs: Long = System.currentTimeMillis(),
-    val lastCloudSyncEpochMs: Long = 0L
+    val lastCloudSyncEpochMs: Long = 0L,
+    // Economy, Power-ups, Cosmetics, Daily, Missions & Resume Save
+    val coins: Int = 150,
+    val powerUps: Map<String, Int> = defaultPowerUps(),
+    val selectedBlockStyle: String = BlockStyle.CARTOON_GEM.name,
+    val selectedCharacterSkin: String = CharacterSkin.CLASSIC.name,
+    val unlockedBlockStyles: Set<String> = setOf(BlockStyle.CARTOON_GEM.name),
+    val unlockedSkins: Set<String> = setOf(CharacterSkin.CLASSIC.name),
+    val unlockedRealms: Set<String> = setOf(BoardTheme.MAGIC_CASTLE.name),
+    val dailyStreakDay: Int = 0,
+    val lastDailyClaimEpochDay: Long = -1L,
+    val lastDailyChallengeCompletedDay: Long = -1L,
+    val dailyChallengeBestScore: Int = 0,
+    val claimedMissions: Set<String> = emptySet(),
+    val totalCoinsCollected: Int = 0,
+    val totalIceBroken: Int = 0,
+    val totalPowerUpsUsed: Int = 0,
+    val totalBombsDefused: Int = 0,
+    val totalGemsCollected: Int = 0,
+    val tutorialCompleted: Boolean = false,
+    val savedGameJson: String = ""
 ) {
     val totalStarsEarned: Int
         get() = levelStars.values.sum()
+
+    companion object {
+        fun defaultPowerUps(): Map<String, Int> = mapOf(
+            PowerUpType.HAMMER.name to 2,
+            PowerUpType.BOMB.name to 2,
+            PowerUpType.ROW_RAY.name to 2,
+            PowerUpType.REROLL.name to 2
+        )
+    }
 }
 
 sealed class CloudSyncStatus {

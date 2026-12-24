@@ -221,3 +221,106 @@ test("Leaderboard: public query succeeds, unfiltered query fails, private hidden
     })
   );
 });
+
+test("GiftCodes: unauth denied, list/create/delete denied, single-use atomic redeem works once, reuse & tamper denied", async () => {
+  const SAMPLE_HASH = "a".repeat(64);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = new Date(Date.now() - 2000);
+
+  // Seed gift code strictly via admin bypass (simulating backend upload)
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("giftCodes").doc(SAMPLE_HASH).set({
+      active: true,
+      maxUses: 1,
+      usedCount: 0,
+      rewardCoins: 4000,
+      unlockAllRealms: true,
+      unlockAllBlockStyles: true,
+      unlockAllSkins: true,
+      unlockAllLevels: true,
+      bonusPowerUps: 10,
+      rewardLabel: "Edición Completa + 4000 monedas",
+      createdAt: now,
+    });
+  });
+
+  // Unauthenticated cannot read or redeem
+  await assertFails(unauthDb.collection("giftCodes").doc(SAMPLE_HASH).get());
+
+  // Signed-in users CANNOT list, create, or delete gift codes
+  await assertFails(aliceDb.collection("giftCodes").get());
+  await assertFails(
+    aliceDb.collection("giftCodes").doc("b".repeat(64)).set({
+      active: true,
+      maxUses: 100,
+      usedCount: 0,
+      rewardCoins: 999999,
+      unlockAllRealms: true,
+      unlockAllBlockStyles: true,
+      unlockAllSkins: true,
+      unlockAllLevels: true,
+      bonusPowerUps: 99,
+      rewardLabel: "Fake",
+      createdAt: now,
+    })
+  );
+  await assertFails(aliceDb.collection("giftCodes").doc(SAMPLE_HASH).delete());
+
+  // Cannot tamper with rewardCoins or skip active=false on final use
+  await assertFails(
+    aliceDb.collection("giftCodes").doc(SAMPLE_HASH).update({
+      rewardCoins: 99999,
+      usedCount: 1,
+      active: false,
+      lastRedeemedBy: ALICE_UID,
+      lastRedeemedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("giftCodes").doc(SAMPLE_HASH).update({
+      usedCount: 1,
+      active: true,
+      lastRedeemedBy: ALICE_UID,
+      lastRedeemedAt: now,
+    })
+  );
+
+  // Alice reads exact hash & performs legitimate single-use redemption + receipt creation
+  await assertSucceeds(aliceDb.collection("giftCodes").doc(SAMPLE_HASH).get());
+  await assertSucceeds(
+    aliceDb.collection("giftCodes").doc(SAMPLE_HASH).update({
+      usedCount: 1,
+      active: false,
+      lastRedeemedBy: ALICE_UID,
+      lastRedeemedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("giftCodes").doc(SAMPLE_HASH).collection("redemptions").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      codeHash: SAMPLE_HASH,
+      redeemedAt: now,
+    })
+  );
+
+  // Second user (Bob) CANNOT redeem an already-spent single-use code!
+  await assertFails(
+    bobDb.collection("giftCodes").doc(SAMPLE_HASH).update({
+      usedCount: 2,
+      active: false,
+      lastRedeemedBy: BOB_UID,
+      lastRedeemedAt: now,
+    })
+  );
+
+  // Alice CANNOT overwrite or delete her redemption receipt
+  await assertFails(
+    aliceDb.collection("giftCodes").doc(SAMPLE_HASH).collection("redemptions").doc(ALICE_UID).delete()
+  );
+  // Bob CANNOT read Alice's redemption receipt
+  await assertFails(
+    bobDb.collection("giftCodes").doc(SAMPLE_HASH).collection("redemptions").doc(ALICE_UID).get()
+  );
+});

@@ -159,6 +159,38 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "GiftCode": {
+      "title": "GiftCode",
+      "description": "Server-managed redeemable gift code keyed strictly by SHA-256 hash. Clients cannot list, create, or delete codes.",
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" },
+        "maxUses": { "type": "integer" },
+        "usedCount": { "type": "integer" },
+        "rewardCoins": { "type": "integer" },
+        "unlockAllRealms": { "type": "boolean" },
+        "unlockAllBlockStyles": { "type": "boolean" },
+        "unlockAllSkins": { "type": "boolean" },
+        "unlockAllLevels": { "type": "boolean" },
+        "bonusPowerUps": { "type": "integer" },
+        "rewardLabel": { "type": "string" },
+        "lastRedeemedBy": { "type": "string" },
+        "lastRedeemedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["active", "maxUses", "usedCount", "rewardCoins", "unlockAllRealms", "unlockAllBlockStyles", "unlockAllSkins", "unlockAllLevels", "bonusPowerUps", "rewardLabel", "createdAt"]
+    },
+    "GiftCodeRedemption": {
+      "title": "GiftCodeRedemption",
+      "description": "Per-user immutable audit receipt proving a UID redeemed a gift code hash.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "codeHash": { "type": "string" },
+        "redeemedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "codeHash", "redeemedAt"]
     }
   },
   "firestore": {
@@ -173,6 +205,14 @@
     "/leaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Anonymized global records leaderboard keyed by owner UID, containing no PII."
+    },
+    "/giftCodes/{codeHash}": {
+      "schema": { "$ref": "#/entities/GiftCode" },
+      "description": "Single-use or limited-use gift codes keyed by lowercase SHA-256 hex hash."
+    },
+    "/giftCodes/{codeHash}/redemptions/{userId}": {
+      "schema": { "$ref": "#/entities/GiftCodeRedemption" },
+      "description": "Immutable per-user redemption receipts."
     }
   }
 }
